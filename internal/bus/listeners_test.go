@@ -36,8 +36,17 @@ func TestDurableListeners(t *testing.T) {
 	if err := targetL.Handle(ctx, nil, eventstream.Frame{ID: "e1", Name: bus.EventTargetDeleted, Payload: "{not json"}); err != nil {
 		t.Fatalf("bad payload should settle: %v", err)
 	}
+	if err := targetL.Handle(ctx, nil, eventstream.Frame{ID: "e1b", Name: bus.EventTargetDeleted, Payload: `{"targetId":"not-a-uuid"}`}); err != nil {
+		t.Fatalf("bad target uuid should settle: %v", err)
+	}
+	if err := userL.Handle(ctx, nil, eventstream.Frame{ID: "e2a", Name: bus.EventUserDeleted, Payload: "{not json"}); err != nil {
+		t.Fatalf("bad user json should settle: %v", err)
+	}
 	if err := userL.Handle(ctx, nil, eventstream.Frame{ID: "e2", Name: bus.EventUserDeleted, Payload: `{"userId":"not-a-uuid"}`}); err != nil {
 		t.Fatalf("bad uuid should settle: %v", err)
+	}
+	if !userL.Selects(eventstream.Frame{Environment: "dev"}) || userL.Selects(eventstream.Frame{Environment: "prod"}) {
+		t.Fatal("user listener Selects did not filter environment")
 	}
 
 	// TargetDeleted revokes node peer & sets deleted_at

@@ -129,4 +129,18 @@ func TestFlywayCutoverPreservesDataAndOutbox(t *testing.T) {
 	if err := esPool.QueryRow(ctx, `select count(*) from outbox_event where id = '01940000-0000-7000-8000-000000000001'`).Scan(&outboxCount); err != nil || outboxCount != 1 {
 		t.Fatalf("expected preserved pending outbox row, got %d, %v", outboxCount, err)
 	}
+
+	// 3. Re-running Apply and ApplyEventstream on already-migrated DBs is a clean no-op.
+	if _, err := migrations.Apply(ctx, pool, nil); err != nil {
+		t.Fatalf("second Apply failed: %v", err)
+	}
+	if _, err := migrations.ApplyEventstream(ctx, esPool, nil); err != nil {
+		t.Fatalf("second ApplyEventstream failed: %v", err)
+	}
+
+	// 4. Fresh eventstream DB with no Flyway history migrates cleanly too.
+	freshES := openSchema(t)
+	if _, err := migrations.ApplyEventstream(ctx, freshES, nil); err != nil {
+		t.Fatalf("fresh ApplyEventstream failed: %v", err)
+	}
 }

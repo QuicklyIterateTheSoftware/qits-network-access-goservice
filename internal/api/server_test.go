@@ -156,3 +156,297 @@ func TestRoleMatrixAndServiceClients(t *testing.T) {
 		t.Fatal("long-poll did not wake on peer creation")
 	}
 }
+
+func TestAllEndpointsAndErrorPaths(t *testing.T) {
+	targetID := "4f2d9c71-8a3e-4b5f-9d6c-7e8f9a0b1c2d"
+	nodePeerID := "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d"
+	env := testkit.Start(t, testkit.Options{})
+
+	do := func(method, path, token, body string) *http.Response {
+		t.Helper()
+		req, err := http.NewRequest(method, env.URL+path, bytes.NewReader([]byte(body)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+
+	adminTok := env.Idp.Mint(t, "alice", []string{api.RoleAdmin}, nil)
+	userTok := env.Idp.Mint(t, "bob", []string{api.RoleDesk}, nil)
+	onboardTok := env.Idp.ServiceClientToken(t, "qits-onboarding")
+	otherSvcTok := env.Idp.ServiceClientToken(t, "qits-other")
+	gwTok := env.Idp.ServiceClientToken(t, "qits-gateway")
+
+	// Companion descriptor
+	resp := do("GET", "/network-access/api/companion", userTok, "")
+	if resp.StatusCode != 200 {
+		t.Fatalf("getCompanion = %d", resp.StatusCode)
+	}
+	var comp api.CompanionDto
+	_ = json.NewDecoder(resp.Body).Decode(&comp)
+	resp.Body.Close()
+	if comp.Version != testkit.SuiteVersion || comp.Image == "" {
+		t.Fatalf("unexpected companion: %+v", comp)
+	}
+
+	// Private edge missing -> 404; enroll without edge -> 503
+	if r := do("GET", "/network-access/api/private-edge", adminTok, ""); r.StatusCode != 404 {
+		t.Fatalf("getPrivateEdge missing = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/enrollments", onboardTok, `{"ownerUserId":"alice","name":"tab","publicKey":"`+testkit.Key(40)+`"}`); r.StatusCode != 503 {
+		t.Fatalf("enroll without edge = %d, want 503", r.StatusCode)
+	}
+
+	// Report private edge: wrong service client -> 403; missing body -> 400; invalid -> 400; valid -> 204
+	edgeBody := `{"publicKey":"` + testkit.GatewayPublicKey + `","publicAddress":"46.224.171.33","listenPort":47812,"tunnelAddress":"100.96.0.1","tunnelCidr":"100.96.0.0/24","dnsAddress":"100.96.0.1","mtu":1380,"domain":"wohlben.eu","routedCidrs":["10.231.0.0/20"]}`
+	if r := do("PUT", "/network-access/api/private-edges/qits-gateway", otherSvcTok, edgeBody); r.StatusCode != 403 {
+		t.Fatalf("report wrong client = %d", r.StatusCode)
+	}
+	if r := do("PUT", "/network-access/api/private-edges/qits-gateway", gwTok, ""); r.StatusCode != 400 {
+		t.Fatalf("report empty body = %d", r.StatusCode)
+	}
+	if r := do("PUT", "/network-access/api/private-edges/qits-gateway", gwTok, `{bad`); r.StatusCode != 400 {
+		t.Fatalf("report malformed body = %d", r.StatusCode)
+	}
+	if r := do("PUT", "/network-access/api/private-edges/qits-gateway", gwTok, `{"publicKey":"bad"}`); r.StatusCode != 400 {
+		t.Fatalf("report invalid fields = %d", r.StatusCode)
+	}
+	if r := do("PUT", "/network-access/api/private-edges/qits-gateway", gwTok, edgeBody); r.StatusCode != 204 {
+		t.Fatalf("report valid = %d", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/private-edge", userTok, ""); r.StatusCode != 200 {
+		t.Fatalf("getPrivateEdge = %d", r.StatusCode)
+	}
+
+	// Enrollment validation, auth, duplicate conflict, happy path, handover
+	if r := do("POST", "/network-access/api/enrollments", otherSvcTok, `{}`); r.StatusCode != 403 {
+		t.Fatalf("enroll wrong client = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/enrollments", onboardTok, ""); r.StatusCode != 400 {
+		t.Fatalf("enroll empty = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/enrollments", onboardTok, `{"ownerUserId":"bad owner","name":"x","publicKey":"`+testkit.Key(41)+`"}`); r.StatusCode != 400 {
+		t.Fatalf("enroll bad owner = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/enrollments", onboardTok, `{"ownerUserId":"alice","name":"Bad_Name","publicKey":"`+testkit.Key(41)+`"}`); r.StatusCode != 400 {
+		t.Fatalf("enroll bad name = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/enrollments", onboardTok, `{"ownerUserId":"alice","name":"phone","publicKey":"bad"}`); r.StatusCode != 400 {
+		t.Fatalf("enroll bad key = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/enrollments", onboardTok, `{"ownerUserId":"alice","name":"phone","publicKey":"`+testkit.Key(41)+`","management":"PLATFORM"}`); r.StatusCode != 400 {
+		t.Fatalf("enroll PLATFORM = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/enrollments", onboardTok, `{"ownerUserId":"alice","name":"phone","publicKey":"`+testkit.Key(41)+`","management":"UNKNOWN"}`); r.StatusCode != 400 {
+		t.Fatalf("enroll UNKNOWN mgmt = %d", r.StatusCode)
+	}
+	rEnr := do("POST", "/network-access/api/enrollments", onboardTok, `{"ownerUserId":"dev-qits-onboarding","name":"phone","publicKey":"`+testkit.Key(41)+`","management":"CLI"}`)
+	if rEnr.StatusCode != 201 {
+		t.Fatalf("enroll valid = %d", rEnr.StatusCode)
+	}
+	var enrTunnel api.TunnelDto
+	_ = json.NewDecoder(rEnr.Body).Decode(&enrTunnel)
+	rEnr.Body.Close()
+	if r := do("POST", "/network-access/api/enrollments", onboardTok, `{"ownerUserId":"dev-qits-onboarding","name":"phone","publicKey":"`+testkit.Key(41)+`"}`); r.StatusCode != 409 {
+		t.Fatalf("enroll duplicate = %d", r.StatusCode)
+	}
+
+	// HandOver
+	if r := do("POST", "/network-access/api/enrollments/"+enrTunnel.PeerID+"/owner", otherSvcTok, `{"ownerUserId":"alice"}`); r.StatusCode != 403 {
+		t.Fatalf("handOver wrong client = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/enrollments/not-a-uuid/owner", onboardTok, `{"ownerUserId":"alice"}`); r.StatusCode != 404 {
+		t.Fatalf("handOver bad uuid = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/enrollments/"+enrTunnel.PeerID+"/owner", onboardTok, ""); r.StatusCode != 400 {
+		t.Fatalf("handOver empty = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/enrollments/"+enrTunnel.PeerID+"/owner", onboardTok, `{"ownerUserId":"alice"}`); r.StatusCode != 200 {
+		t.Fatalf("handOver valid = %d", r.StatusCode)
+	}
+
+	// Peer CRUD, filters, config, app-config, tunnel, claim, revoke
+	if r := do("POST", "/network-access/api/peers", adminTok, `{"name":"work","publicKey":"`+testkit.Key(42)+`","management":"BOGUS"}`); r.StatusCode != 400 {
+		t.Fatalf("createPeer bad mgmt = %d", r.StatusCode)
+	}
+	rPeer := do("POST", "/network-access/api/peers", adminTok, `{"name":"work","publicKey":"`+testkit.Key(42)+`","management":"MANUAL"}`)
+	if rPeer.StatusCode != 201 {
+		t.Fatalf("createPeer = %d", rPeer.StatusCode)
+	}
+	var peer api.PeerDto
+	_ = json.NewDecoder(rPeer.Body).Decode(&peer)
+	rPeer.Body.Close()
+
+	if r := do("GET", "/network-access/api/peers?kind=DEVICE&management=MANUAL&status=ACTIVE&owner=me", adminTok, ""); r.StatusCode != 200 {
+		t.Fatalf("getPeers filtered = %d", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/peers?kind=NODE&management=PLATFORM&status=REVOKED&owner=alice", adminTok, ""); r.StatusCode != 200 {
+		t.Fatalf("getPeers filtered2 = %d", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/peers?kind=BAD", adminTok, ""); r.StatusCode != 400 {
+		t.Fatalf("getPeers bad kind = %d", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/peers?management=BAD", adminTok, ""); r.StatusCode != 400 {
+		t.Fatalf("getPeers bad mgmt = %d", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/peers?status=BAD", adminTok, ""); r.StatusCode != 400 {
+		t.Fatalf("getPeers bad status = %d", r.StatusCode)
+	}
+
+	if r := do("GET", "/network-access/api/peers/"+peer.ID, adminTok, ""); r.StatusCode != 200 {
+		t.Fatalf("getPeer = %d", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/peers/not-a-uuid", adminTok, ""); r.StatusCode != 404 {
+		t.Fatalf("getPeer bad uuid = %d", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/peers/"+peer.ID+"/config", adminTok, ""); r.StatusCode != 200 {
+		t.Fatalf("getPeerConfig = %d", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/peers/bad/config", adminTok, ""); r.StatusCode != 404 {
+		t.Fatalf("getPeerConfig bad uuid = %d", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/peers/"+peer.ID+"/app-config", adminTok, ""); r.StatusCode != 200 {
+		t.Fatalf("getPeerAppConfig = %d", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/peers/bad/app-config", adminTok, ""); r.StatusCode != 404 {
+		t.Fatalf("getPeerAppConfig bad uuid = %d", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/peers/"+peer.ID+"/tunnel", adminTok, ""); r.StatusCode != 200 {
+		t.Fatalf("getPeerTunnel = %d", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/peers/bad/tunnel", adminTok, ""); r.StatusCode != 404 {
+		t.Fatalf("getPeerTunnel bad uuid = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/peers/"+peer.ID+"/claim", adminTok, ""); r.StatusCode != 200 {
+		t.Fatalf("claimPeer = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/peers/bad/claim", adminTok, ""); r.StatusCode != 404 {
+		t.Fatalf("claimPeer bad uuid = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/peers/"+peer.ID+"/revoke", adminTok, ""); r.StatusCode != 200 {
+		t.Fatalf("revokePeer = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/peers/bad/revoke", adminTok, ""); r.StatusCode != 404 {
+		t.Fatalf("revokePeer bad uuid = %d", r.StatusCode)
+	}
+
+	// Nodes endpoints
+	env.SeedNode(t, targetID, "node-a", nodePeerID, testkit.Key(43), "100.96.0.50")
+	if r := do("GET", "/network-access/api/nodes", adminTok, ""); r.StatusCode != 200 {
+		t.Fatalf("getNodes = %d", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/nodes/"+targetID, adminTok, ""); r.StatusCode != 200 {
+		t.Fatalf("getNode = %d", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/nodes/bad", adminTok, ""); r.StatusCode != 404 {
+		t.Fatalf("getNode bad uuid = %d", r.StatusCode)
+	}
+
+	// Edge peers invalid app & ParseWait variants
+	if r := do("GET", "/network-access/api/private-edges/Bad_App/peers", gwTok, ""); r.StatusCode != 400 {
+		t.Fatalf("getEdgePeers bad app = %d", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/private-edges/qits-gateway/peers?wait=bogus", gwTok, ""); r.StatusCode != 400 {
+		t.Fatalf("getEdgePeers bad wait = %d", r.StatusCode)
+	}
+	if d, err := api.ParseWait("500ms"); err != nil || d != 500*time.Millisecond {
+		t.Fatalf("ParseWait 500ms = %v, %v", d, err)
+	}
+	if d, err := api.ParseWait("999s"); err != nil || d != 30*time.Second {
+		t.Fatalf("ParseWait cap = %v, %v", d, err)
+	}
+
+	// Delete private edge: invalid -> 400, valid -> 204, missing -> 404
+	if r := do("DELETE", "/network-access/api/private-edges/Bad_App", adminTok, ""); r.StatusCode != 400 {
+		t.Fatalf("deleteEdge bad = %d", r.StatusCode)
+	}
+	if r := do("DELETE", "/network-access/api/private-edges/qits-gateway", adminTok, ""); r.StatusCode != 204 {
+		t.Fatalf("deleteEdge valid = %d", r.StatusCode)
+	}
+	if r := do("DELETE", "/network-access/api/private-edges/qits-gateway", adminTok, ""); r.StatusCode != 404 {
+		t.Fatalf("deleteEdge missing = %d", r.StatusCode)
+	}
+
+	// With no edge remaining: peer config/app-config/tunnel & node join & node tunnel return 409
+	if r := do("GET", "/network-access/api/peers/"+peer.ID+"/config", adminTok, ""); r.StatusCode != 409 {
+		t.Fatalf("config without edge = %d", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/peers/"+peer.ID+"/app-config", adminTok, ""); r.StatusCode != 409 {
+		t.Fatalf("app-config without edge = %d", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/peers/"+peer.ID+"/tunnel", adminTok, ""); r.StatusCode != 409 {
+		t.Fatalf("tunnel without edge = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/nodes/"+targetID+"/join", adminTok, `{"name":"host","publicKey":"`+testkit.Key(44)+`"}`); r.StatusCode != 409 {
+		t.Fatalf("join without edge = %d", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/nodes/"+targetID+"/tunnel", adminTok, ""); r.StatusCode != 409 {
+		t.Fatalf("node tunnel without edge = %d", r.StatusCode)
+	}
+
+	// Missing peer / node (404), null body (400), node join validations, target-runner auth edge cases
+	missingUUID := "00000000-0000-0000-0000-000000000000"
+	for _, p := range []string{
+		"/network-access/api/peers/" + missingUUID,
+		"/network-access/api/peers/" + missingUUID + "/config",
+		"/network-access/api/peers/" + missingUUID + "/app-config",
+		"/network-access/api/peers/" + missingUUID + "/tunnel",
+		"/network-access/api/nodes/" + missingUUID,
+		"/network-access/api/nodes/" + missingUUID + "/tunnel",
+		"/network-access/api/nodes/not-a-uuid/tunnel",
+	} {
+		if r := do("GET", p, adminTok, ""); r.StatusCode != 404 {
+			t.Fatalf("GET %s = %d, want 404", p, r.StatusCode)
+		}
+	}
+	if r := do("POST", "/network-access/api/peers/"+missingUUID+"/claim", adminTok, ""); r.StatusCode != 404 {
+		t.Fatalf("claim missing = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/peers/"+missingUUID+"/revoke", adminTok, ""); r.StatusCode != 404 {
+		t.Fatalf("revoke missing = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/peers", adminTok, "null"); r.StatusCode != 400 {
+		t.Fatalf("createPeer null = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/nodes/not-a-uuid/join", adminTok, `{"name":"h","publicKey":"`+testkit.Key(45)+`"}`); r.StatusCode != 404 {
+		t.Fatalf("join bad uuid = %d", r.StatusCode)
+	}
+	if r := do("POST", "/network-access/api/nodes/"+targetID+"/join", adminTok, ""); r.StatusCode != 400 {
+		t.Fatalf("join empty = %d", r.StatusCode)
+	}
+	env.SeedGateway(t)
+	if r := do("POST", "/network-access/api/nodes/"+targetID+"/join", adminTok, `{"name":"host-ok","publicKey":"`+testkit.Key(46)+`"}`); r.StatusCode != 200 {
+		t.Fatalf("join admin ok = %d", r.StatusCode)
+	}
+	// Wrong target-runner context_kind / context_id -> 403
+	wrongKind := env.Idp.Mint(t, "dyn-1", []string{api.RoleTargetRunner}, map[string]any{"context_kind": "other", "context_id": targetID})
+	if r := do("GET", "/network-access/api/nodes/"+targetID+"/tunnel", wrongKind, ""); r.StatusCode != 403 {
+		t.Fatalf("runner wrong context_kind = %d", r.StatusCode)
+	}
+	wrongTarget := env.Idp.Mint(t, "dyn-1", []string{api.RoleTargetRunner}, map[string]any{"context_kind": "target-runner", "context_id": missingUUID})
+	if r := do("GET", "/network-access/api/nodes/"+targetID+"/tunnel", wrongTarget, ""); r.StatusCode != 403 {
+		t.Fatalf("runner wrong context_id = %d", r.StatusCode)
+	}
+	// Node tunnel ETag wildcard & weak tag
+	reqStar, _ := http.NewRequest("GET", env.URL+"/network-access/api/nodes/qits-node-tunnel", nil)
+	reqStar.Header.Set("Authorization", "Bearer "+adminTok)
+	reqStar.Header.Set("If-None-Match", "*")
+	rStar, err := http.DefaultClient.Do(reqStar)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rStar.Body.Close()
+	if rStar.StatusCode != 304 {
+		t.Fatalf("If-None-Match * = %d, want 304", rStar.StatusCode)
+	}
+}

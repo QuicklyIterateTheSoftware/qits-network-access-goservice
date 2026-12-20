@@ -77,5 +77,22 @@ func TestParseRefusesAnythingButThirtyTwoBytesOfBase64(t *testing.T) {
 		if _, err := ParsePublic(text); err == nil {
 			t.Fatalf("%q parsed", text)
 		}
+		if _, err := ParsePrivate(text); err == nil {
+			t.Fatalf("%q parsed as private", text)
+		}
+	}
+	if _, err := Load(filepath.Join(t.TempDir(), "missing.key")); err == nil {
+		t.Fatal("expected error loading missing key")
+	}
+	k, err := Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(k.Hex()) != 64 {
+		t.Fatalf("expected 64-char hex, got %d", len(k.Hex()))
+	}
+	pub, err := k.Public()
+	if err != nil || len(pub.Base64()) != 44 {
+		t.Fatalf("Public(): %q, err=%v", pub.Base64(), err)
 	}
 }
