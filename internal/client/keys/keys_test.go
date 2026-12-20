@@ -95,4 +95,16 @@ func TestParseRefusesAnythingButThirtyTwoBytesOfBase64(t *testing.T) {
 	if err != nil || len(pub.Base64()) != 44 {
 		t.Fatalf("Public(): %q, err=%v", pub.Base64(), err)
 	}
+
+	// Unwritable parent dir (regular file as dir) -> LoadOrCreate and WriteFile return errors
+	fileAsDir := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(fileAsDir, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := LoadOrCreate(filepath.Join(fileAsDir, "private.key")); err == nil {
+		t.Fatal("expected LoadOrCreate error on unwritable parent")
+	}
+	if err := WriteFile(filepath.Join(fileAsDir, "out"), []byte("x")); err == nil {
+		t.Fatal("expected WriteFile error on unwritable parent")
+	}
 }

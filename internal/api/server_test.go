@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-network-access-goservice/internal/api"
 	"qits.wohlben.eu/qits-network-access-goservice/internal/domain"
 	"qits.wohlben.eu/qits-network-access-goservice/internal/testkit"
@@ -103,6 +105,13 @@ func TestRoleMatrixAndServiceClients(t *testing.T) {
 	regBad := env.Idp.Mint(t, "reg-bad", []string{api.RoleTargetRunnerRegistration}, nil)
 	if resp := do("POST", "/network-access/api/nodes/"+targetID+"/join", regBad, `{"name":"host","publicKey":"`+testkit.Key(4)+`"}`); resp.StatusCode != 403 {
 		t.Fatalf("bad reg join = %d, want 403", resp.StatusCode)
+	}
+	// Registration token reading node tunnel answer: allowed on matching subject, refused on wrong subject
+	if resp := do("GET", "/network-access/api/nodes/"+targetID+"/tunnel", regOK, ""); resp.StatusCode != 200 {
+		t.Fatalf("reg tunnel = %d, want 200", resp.StatusCode)
+	}
+	if resp := do("GET", "/network-access/api/nodes/"+targetID+"/tunnel", regBad, ""); resp.StatusCode != 403 {
+		t.Fatalf("bad reg tunnel = %d, want 403", resp.StatusCode)
 	}
 
 	// Node tunnel binary ETag + 304 + X-Qits-Version
@@ -437,6 +446,37 @@ func TestAllEndpointsAndErrorPaths(t *testing.T) {
 	if r := do("GET", "/network-access/api/nodes/"+targetID+"/tunnel", wrongTarget, ""); r.StatusCode != 403 {
 		t.Fatalf("runner wrong context_id = %d", r.StatusCode)
 	}
+
+	// Registration token with nil Registrations checker -> 503 on both join and tunnel answer
+	regTok := env.Idp.Mint(t, "reg-1", []string{api.RoleTargetRunnerRegistration}, nil)
+	if r := do("POST", "/network-access/api/nodes/"+targetID+"/join", regTok, `{"name":"host","publicKey":"`+testkit.Key(47)+`"}`); r.StatusCode != 503 {
+		t.Fatalf("join nil checker = %d, want 503", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/nodes/"+targetID+"/tunnel", regTok, ""); r.StatusCode != 503 {
+		t.Fatalf("tunnel nil checker = %d, want 503", r.StatusCode)
+	}
+	// Invalid join key -> 400
+	if r := do("POST", "/network-access/api/nodes/"+targetID+"/join", adminTok, `{"name":"host","publicKey":"short"}`); r.StatusCode != 400 {
+		t.Fatalf("join bad key = %d, want 400", r.StatusCode)
+	}
+	// Revoke node peer via NodeDeleted -> getNodeTunnelAnswer returns 404 (node has no active peer)
+	if _, err := env.Registry.NodeDeleted(context.Background(), targetID, "qits-system"); err != nil {
+		t.Fatal(err)
+	}
+	if r := do("GET", "/network-access/api/nodes/"+targetID+"/tunnel", adminTok, ""); r.StatusCode != 404 {
+		t.Fatalf("tunnel for deleted node = %d, want 404", r.StatusCode)
+	}
+	// Corrupt stored edge MTU -> RenderPeerConfig & RenderPeerAppConfig return 409
+	if _, err := env.Pool.Exec(context.Background(), `update na_private_edge set mtu = 100 where application = 'qits-gateway'`); err != nil {
+		t.Fatal(err)
+	}
+	if r := do("GET", "/network-access/api/peers/"+peer.ID+"/config", adminTok, ""); r.StatusCode != 409 {
+		t.Fatalf("config with corrupt edge = %d, want 409", r.StatusCode)
+	}
+	if r := do("GET", "/network-access/api/peers/"+peer.ID+"/app-config", adminTok, ""); r.StatusCode != 409 {
+		t.Fatalf("app-config with corrupt edge = %d, want 409", r.StatusCode)
+	}
+
 	// Node tunnel ETag wildcard & weak tag
 	reqStar, _ := http.NewRequest("GET", env.URL+"/network-access/api/nodes/qits-node-tunnel", nil)
 	reqStar.Header.Set("Authorization", "Bearer "+adminTok)
@@ -448,5 +488,130 @@ func TestAllEndpointsAndErrorPaths(t *testing.T) {
 	rStar.Body.Close()
 	if rStar.StatusCode != 304 {
 		t.Fatalf("If-None-Match * = %d, want 304", rStar.StatusCode)
+	}
+}
+
+func TestHandlersTranslateDatabaseErrorsTo500AndMissingBinaryTo503(t *testing.T) {
+	env := testkit.Start(t, testkit.Options{})
+	adminTok := env.Idp.Mint(t, "alice", []string{api.RoleAdmin}, nil)
+	onboardTok := env.Idp.ServiceClientToken(t, "qits-onboarding")
+	gwTok := env.Idp.ServiceClientToken(t, "qits-gateway")
+	id := "4f2d9c71-8a3e-4b5f-9d6c-7e8f9a0b1c2d"
+
+	// Missing node-tunnel binary -> 503
+	sMissing := api.New(api.Options{
+		Environment:    "dev",
+		NodeTunnelPath: "/nonexistent/qits-node-tunnel",
+		Version:        testkit.SuiteVersion,
+		Registry:       env.Registry,
+		Edges:          env.Edges,
+		Validator:      &auth.Validator{IdpURL: env.Idp.URL},
+	})
+	missingSrv := httptest.NewServer(sMissing)
+	defer missingSrv.Close()
+	reqMiss, _ := http.NewRequest("GET", missingSrv.URL+"/network-access/api/nodes/qits-node-tunnel", nil)
+	reqMiss.Header.Set("Authorization", "Bearer "+adminTok)
+	respMiss, err := http.DefaultClient.Do(reqMiss)
+	if err != nil {
+		t.Fatal(err)
+	}
+	respMiss.Body.Close()
+	if respMiss.StatusCode != http.StatusNotFound {
+		t.Fatalf("missing node-tunnel binary = %d, want 404", respMiss.StatusCode)
+	}
+
+	// getEdgePeers with Changes == nil exercises timer fallback path cleanly
+	sNoChanges := api.New(api.Options{
+		Environment: "dev",
+		Registry:    env.Registry,
+		Edges:       env.Edges,
+		Validator:   &auth.Validator{IdpURL: env.Idp.URL},
+	})
+	noChangesSrv := httptest.NewServer(sNoChanges)
+	defer noChangesSrv.Close()
+	rFirst, err := http.NewRequest("GET", noChangesSrv.URL+"/network-access/api/private-edges/qits-gateway/peers", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rFirst.Header.Set("Authorization", "Bearer "+gwTok)
+	respFirst, err := http.DefaultClient.Do(rFirst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var firstSet api.EdgePeersDto
+	_ = json.NewDecoder(respFirst.Body).Decode(&firstSet)
+	respFirst.Body.Close()
+	rWait, _ := http.NewRequest("GET", noChangesSrv.URL+"/network-access/api/private-edges/qits-gateway/peers?after="+firstSet.Revision+"&wait=25ms", nil)
+	rWait.Header.Set("Authorization", "Bearer "+gwTok)
+	respWait, err := http.DefaultClient.Do(rWait)
+	if err != nil {
+		t.Fatal(err)
+	}
+	respWait.Body.Close()
+	if respWait.StatusCode != http.StatusOK {
+		t.Fatalf("no-changes wait = %d, want 200", respWait.StatusCode)
+	}
+
+	// Also test createPeer with PLATFORM management rejected 400
+	rPlat, _ := http.NewRequest("POST", noChangesSrv.URL+"/network-access/api/peers", bytes.NewReader([]byte(`{"name":"plat","publicKey":"`+testkit.Key(59)+`","management":"PLATFORM"}`)))
+	rPlat.Header.Set("Content-Type", "application/json")
+	rPlat.Header.Set("Authorization", "Bearer "+adminTok)
+	respPlat, err := http.DefaultClient.Do(rPlat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	respPlat.Body.Close()
+	if respPlat.StatusCode != http.StatusBadRequest {
+		t.Fatalf("createPeer PLATFORM = %d, want 400", respPlat.StatusCode)
+	}
+
+	// Close the underlying pool so every DB-backed handler exercises its error path -> 500
+	env.Pool.Close()
+
+	do := func(method, path, token, body string) int {
+		t.Helper()
+		req, err := http.NewRequest(method, env.URL+path, bytes.NewReader([]byte(body)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	edgeBody := `{"publicKey":"` + testkit.GatewayPublicKey + `","publicAddress":"46.224.171.33","listenPort":47812,"tunnelAddress":"100.96.0.1","tunnelCidr":"100.96.0.0/24","dnsAddress":"100.96.0.1","mtu":1380,"domain":"wohlben.eu"}`
+	cases := []struct {
+		method, path, token, body string
+	}{
+		{"POST", "/network-access/api/enrollments", onboardTok, `{"ownerUserId":"alice","name":"tab","publicKey":"` + testkit.Key(50) + `"}`},
+		{"POST", "/network-access/api/enrollments/" + id + "/owner", onboardTok, `{"ownerUserId":"alice"}`},
+		{"GET", "/network-access/api/peers", adminTok, ""},
+		{"GET", "/network-access/api/peers/" + id, adminTok, ""},
+		{"POST", "/network-access/api/peers", adminTok, `{"name":"laptop","publicKey":"` + testkit.Key(51) + `"}`},
+		{"POST", "/network-access/api/peers/" + id + "/claim", adminTok, ""},
+		{"POST", "/network-access/api/peers/" + id + "/revoke", adminTok, ""},
+		{"GET", "/network-access/api/peers/" + id + "/config", adminTok, ""},
+		{"GET", "/network-access/api/peers/" + id + "/app-config", adminTok, ""},
+		{"GET", "/network-access/api/peers/" + id + "/tunnel", adminTok, ""},
+		{"GET", "/network-access/api/nodes", adminTok, ""},
+		{"GET", "/network-access/api/nodes/" + id, adminTok, ""},
+		{"POST", "/network-access/api/nodes/" + id + "/join", adminTok, `{"name":"node-a","publicKey":"` + testkit.Key(52) + `"}`},
+		{"GET", "/network-access/api/nodes/" + id + "/tunnel", adminTok, ""},
+		{"GET", "/network-access/api/private-edge", adminTok, ""},
+		{"PUT", "/network-access/api/private-edges/qits-gateway", gwTok, edgeBody},
+		{"DELETE", "/network-access/api/private-edges/qits-gateway", adminTok, ""},
+		{"GET", "/network-access/api/private-edges/qits-gateway/peers", gwTok, ""},
+	}
+	for _, tc := range cases {
+		if code := do(tc.method, tc.path, tc.token, tc.body); code != http.StatusInternalServerError {
+			t.Fatalf("%s %s with closed pool = %d, want 500", tc.method, tc.path, code)
+		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"log/slog"
 	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -119,6 +120,35 @@ func TestRunStartupErrors(t *testing.T) {
 	if err := run(context.Background()); err == nil {
 		t.Fatal("expected tunnel CIDR error")
 	}
+
+	// Bad cert file -> error.
+	t.Setenv("QITS_NETWORK_ACCESS_TUNNEL_CIDR", "100.96.0.0/24")
+	t.Setenv("QITS_INGRESS_TLS_ENABLED", "true")
+	t.Setenv(tlscert.EnvCertFile, "/nonexistent/tls.crt")
+	t.Setenv(tlscert.EnvKeyFile, "/nonexistent/tls.key")
+	t.Setenv("QITS_RESOURCE_IDP_ISSUER", "http://127.0.0.1:1")
+	t.Setenv("QITS_RESOURCE_IDP_CLIENT_ID", "dev-qits-network-access-goservice")
+	t.Setenv("QITS_RESOURCE_IDP_CLIENT_SECRET", "secret")
+	if err := run(context.Background()); err == nil {
+		t.Fatal("expected bad cert error")
+	}
+
+	// Missing DB env -> error.
+	t.Setenv("QITS_INGRESS_TLS_ENABLED", "false")
+	t.Setenv(tlscert.EnvCertFile, "")
+	t.Setenv(tlscert.EnvKeyFile, "")
+	t.Setenv("QITS_RESOURCE_DB_URL", "")
+	t.Setenv("QITS_OTEL_EXPORTER_OTLP_ENDPOINT", "")
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+	if err := run(context.Background()); err == nil {
+		t.Fatal("expected missing DB error")
+	}
+
+	// start() returns 1 on config error.
+	t.Setenv("QITS_DOMAIN", "")
+	if code := start(); code != 1 {
+		t.Fatalf("start() = %d, want 1", code)
+	}
 }
 
 func TestRunStartsAndShutsDownWithTLS(t *testing.T) {
@@ -156,5 +186,30 @@ func TestRunStartsAndShutsDownWithTLS(t *testing.T) {
 
 	if err := run(ctx); err != nil {
 		t.Fatalf("run with TLS failed: %v", err)
+	}
+
+	// Bound HTTP port -> plain listen error.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	t.Setenv("QITS_HTTP_ADDR", ln.Addr().String())
+	if err := run(context.Background()); err == nil {
+		t.Fatal("expected plain port conflict error")
+	}
+
+	// Bound TLS port -> TLS listen error.
+	t.Setenv("QITS_HTTP_ADDR", "127.0.0.1:0")
+	t.Setenv("QITS_TLS_ADDR", ln.Addr().String())
+	if err := run(context.Background()); err == nil {
+		t.Fatal("expected TLS port conflict error")
+	}
+
+	// Bad eventstream DB URL -> eventstream config error.
+	t.Setenv("QITS_TLS_ADDR", "127.0.0.1:0")
+	t.Setenv("QITS_RESOURCE_EVENTSTREAM_URL", "not-a-valid-dsn")
+	if err := run(context.Background()); err == nil {
+		t.Fatal("expected eventstream DB error")
 	}
 }

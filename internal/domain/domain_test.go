@@ -512,8 +512,20 @@ func TestRegistryReadsClaimHandOverAndCleanup(t *testing.T) {
 		t.Fatal("expected duplicate routed cidr error")
 	}
 
-	// PeerChanges.Await timeout and cancellation
+	// PeerChanges.Await: zero timeout, lazy zero-value struct, already-moved counter, timeout, and cancellation
+	var zeroChanges domain.PeerChanges
+	if err := zeroChanges.Await(ctx, 0, 5*time.Millisecond); err != nil {
+		t.Fatalf("zero-value Await: %v", err)
+	}
 	seen := env.Changes.Count()
+	if err := env.Changes.Await(ctx, seen, 0); err != nil {
+		t.Fatalf("Await zero timeout: %v", err)
+	}
+	env.Changes.Signal()
+	if err := env.Changes.Await(ctx, seen, time.Second); err != nil {
+		t.Fatalf("Await already moved: %v", err)
+	}
+	seen = env.Changes.Count()
 	if err := env.Changes.Await(ctx, seen, 10*time.Millisecond); err != nil {
 		t.Fatalf("Await timeout: %v", err)
 	}
@@ -521,5 +533,169 @@ func TestRegistryReadsClaimHandOverAndCleanup(t *testing.T) {
 	cancel()
 	if err := env.Changes.Await(cctx, seen, time.Second); err == nil {
 		t.Fatal("expected context canceled error")
+	}
+
+	// JoinNode duplicate key conflict with existing active device & rejoin after NodeDeleted keeps IP
+	envSmall := testkit.Start(t, testkit.Options{
+		TunnelCIDR: "100.96.0.0/29",
+		FirstHost:  5,
+		UserNames:  testkit.StaticUserNames{Map: map[string]string{"11111111-1111-1111-1111-111111111111": "alice"}},
+	})
+	d1, err := envSmall.Registry.RegisterDevice(ctx, "d1", testkit.Key(80), domain.ManagementManual, "11111111-1111-1111-1111-111111111111", "alice", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := envSmall.Registry.JoinNode(ctx, targetID, "n1", testkit.Key(80), "op"); err == nil {
+		t.Fatal("expected duplicate key conflict on JoinNode")
+	}
+	nFirst, err := envSmall.Registry.JoinNode(ctx, targetID, "n1", testkit.Key(81), "op")
+	if err != nil || nFirst.TunnelIP != "100.96.0.6" {
+		t.Fatalf("nFirst = %+v, %v", nFirst, err)
+	}
+	// Pool full -> another node gets 409
+	if _, err := envSmall.Registry.JoinNode(ctx, "5f2d9c71-8a3e-4b5f-9d6c-7e8f9a0b1c2d", "n2", testkit.Key(82), "op"); err == nil {
+		t.Fatal("expected pool exhausted on JoinNode")
+	}
+	// Delete node, then rejoin -> reuses its previous tunnel IP .6
+	if _, err := envSmall.Registry.NodeDeleted(ctx, targetID, "qits-system"); err != nil {
+		t.Fatal(err)
+	}
+	nRejoin, err := envSmall.Registry.JoinNode(ctx, targetID, "n1-renamed", testkit.Key(83), "op")
+	if err != nil || nRejoin.TunnelIP != "100.96.0.6" {
+		t.Fatalf("nRejoin should reuse .6: %+v, %v", nRejoin, err)
+	}
+	// Custom clock, Revoke on node peer, RevokeDevicesOf empty user, NodeDeleted missing node
+	fixed := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	envSmall.Registry.Now = func() time.Time { return fixed }
+	if revNode, err := envSmall.Registry.Revoke(ctx, nRejoin.ID, "admin", domain.ReasonRevoked); err != nil || revNode.Status != domain.StatusRevoked {
+		t.Fatalf("Revoke node peer: %+v, %v", revNode, err)
+	}
+	if n, err := envSmall.Registry.RevokeDevicesOf(ctx, "nobody", "qits-idp"); err != nil || n != 0 {
+		t.Fatalf("RevokeDevicesOf empty: n=%d err=%v", n, err)
+	}
+	if deleted, err := envSmall.Registry.NodeDeleted(ctx, "6f2d9c71-8a3e-4b5f-9d6c-7e8f9a0b1c2d", "qits-system"); err != nil || deleted {
+		t.Fatalf("NodeDeleted missing: deleted=%v err=%v", deleted, err)
+	}
+	// Custom clock & PeerRegistered with resolved ownerName
+	d2, err := envSmall.Registry.RegisterDevice(ctx, "d2", testkit.Key(84), domain.ManagementCLI, "11111111-1111-1111-1111-111111111111", "alice", false)
+	if err != nil || !d2.CreatedAt.Equal(fixed) {
+		t.Fatalf("d2 with fixed clock: %+v, %v", d2, err)
+	}
+	_ = d1
+}
+
+func TestTunnelAndEdgeValidationDeepEdgeCases(t *testing.T) {
+	// ValidatePublicKey: 44-char non-base64 & 44-char non-32-byte base64
+	if _, err := domain.ValidatePublicKey("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"); err == nil {
+		t.Fatal("expected non-base64 error")
+	}
+	if _, err := domain.ValidatePublicKey("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="); err == nil {
+		t.Fatal("expected non-32-byte error")
+	}
+
+	// ParseTunnelNetwork: non-numeric prefix, non-network address, bad IPv4 octet
+	for _, cidr := range []string{"100.96.0.0/abc", "100.96.0.1/24", "999.96.0.0/24", "100.96.0/24"} {
+		if _, err := domain.ParseTunnelNetwork(cidr, 1); err == nil {
+			t.Fatalf("expected error for %q", cidr)
+		}
+	}
+	if _, ok := domain.StrictIPv4("999.0.0.1"); ok {
+		t.Fatal("expected StrictIPv4 false for out-of-range octet")
+	}
+
+	// EdgeFieldsProblems: IPv6 address, hostname, outside tunnelCidr, nil port/mtu
+	port := int32(47812)
+	mtu := int32(1380)
+	if probs := domain.EdgeFieldsProblems(testkit.Key(1), "2001:db8::1", &port, "100.96.0.1", "100.96.0.0/24", "100.96.0.1", &mtu, "wohlben.eu"); len(probs) != 0 {
+		t.Fatalf("IPv6 publicAddress should be valid: %v", probs)
+	}
+	if probs := domain.EdgeFieldsProblems(testkit.Key(1), "edge.wohlben.eu", &port, "100.96.0.1", "100.96.0.0/24", "100.96.0.1", &mtu, "wohlben.eu"); len(probs) != 0 {
+		t.Fatalf("hostname publicAddress should be valid: %v", probs)
+	}
+	if probs := domain.EdgeFieldsProblems(testkit.Key(1), "46.224.171.33", nil, "10.0.0.1", "100.96.0.0/24", "10.0.0.2", nil, "bad..domain"); len(probs) < 4 {
+		t.Fatalf("expected multiple problems, got %v", probs)
+	}
+
+	// EdgeProblems with invalid routed CIDR
+	badRouted := "not-a-cidr"
+	if probs := domain.EdgeProblems(domain.PrivateEdge{
+		PublicKey:     testkit.Key(1),
+		PublicAddress: "46.224.171.33",
+		ListenPort:    47812,
+		TunnelAddress: "100.96.0.1",
+		TunnelCIDR:    "100.96.0.0/24",
+		DNSAddress:    "100.96.0.1",
+		MTU:           1380,
+		Domain:        "wohlben.eu",
+		RoutedCIDRs:   &badRouted,
+	}); len(probs) == 0 {
+		t.Fatal("expected EdgeProblems to flag bad routed CIDR")
+	}
+
+	// Registry & Edges propagate DB errors on a closed pool
+	env := testkit.Start(t, testkit.Options{})
+	env.Pool.Close()
+	ctx := context.Background()
+	id := "4f2d9c71-8a3e-4b5f-9d6c-7e8f9a0b1c2d"
+	if _, err := env.Registry.List(ctx, nil, nil, nil, nil); err == nil {
+		t.Fatal("expected List error on closed pool")
+	}
+	if _, err := env.Registry.Get(ctx, id); err == nil {
+		t.Fatal("expected Get error on closed pool")
+	}
+	if _, err := env.Registry.Nodes(ctx); err == nil {
+		t.Fatal("expected Nodes error on closed pool")
+	}
+	if _, err := env.Registry.Node(ctx, id); err == nil {
+		t.Fatal("expected Node error on closed pool")
+	}
+	if _, err := env.Registry.ActivePeerOf(ctx, id); err == nil {
+		t.Fatal("expected ActivePeerOf error on closed pool")
+	}
+	if _, err := env.Registry.PrivateEdge(ctx); err == nil {
+		t.Fatal("expected PrivateEdge error on closed pool")
+	}
+	if _, err := env.Registry.ActiveSet(ctx); err == nil {
+		t.Fatal("expected ActiveSet error on closed pool")
+	}
+	if err := env.Registry.ServedConfig(ctx, id, domain.PrivateEdge{}); err == nil {
+		t.Fatal("expected ServedConfig error on closed pool")
+	}
+	if _, err := env.Registry.RegisterDevice(ctx, "a", testkit.Key(70), domain.ManagementManual, "alice", "alice", false); err == nil {
+		t.Fatal("expected RegisterDevice error on closed pool")
+	}
+	if _, err := env.Registry.Claim(ctx, id, "alice"); err == nil {
+		t.Fatal("expected Claim error on closed pool")
+	}
+	if _, err := env.Registry.HandOver(ctx, id, "alice", "dev-qits-onboarding"); err == nil {
+		t.Fatal("expected HandOver error on closed pool")
+	}
+	if _, err := env.Registry.Revoke(ctx, id, "alice", domain.ReasonRevoked); err == nil {
+		t.Fatal("expected Revoke error on closed pool")
+	}
+	if _, err := env.Registry.JoinNode(ctx, id, "node-a", testkit.Key(71), "op"); err == nil {
+		t.Fatal("expected JoinNode error on closed pool")
+	}
+	if _, err := env.Registry.RevokeDevicesOf(ctx, "alice", "qits-idp"); err == nil {
+		t.Fatal("expected RevokeDevicesOf error on closed pool")
+	}
+	if _, err := env.Registry.NodeDeleted(ctx, id, "qits-system"); err == nil {
+		t.Fatal("expected NodeDeleted error on closed pool")
+	}
+	if err := env.Edges.Report(ctx, domain.EdgeReport{
+		Application:   "qits-gateway",
+		PublicKey:     testkit.Key(1),
+		PublicAddress: "46.224.171.33",
+		ListenPort:    &port,
+		TunnelAddress: "100.96.0.1",
+		TunnelCIDR:    "100.96.0.0/24",
+		DNSAddress:    "100.96.0.1",
+		MTU:           &mtu,
+		Domain:        "wohlben.eu",
+	}); err == nil {
+		t.Fatal("expected Edges.Report error on closed pool")
+	}
+	if _, err := env.Edges.Remove(ctx, "qits-gateway"); err == nil {
+		t.Fatal("expected Edges.Remove error on closed pool")
 	}
 }

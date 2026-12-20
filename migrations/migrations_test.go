@@ -143,4 +143,23 @@ func TestFlywayCutoverPreservesDataAndOutbox(t *testing.T) {
 	if _, err := migrations.ApplyEventstream(ctx, freshES, nil); err != nil {
 		t.Fatalf("fresh ApplyEventstream failed: %v", err)
 	}
+
+	// 5. Eventstream Flyway cutover with no outbox_event table still migrates cleanly.
+	emptyFlywayES := openSchema(t)
+	if _, err := emptyFlywayES.Exec(ctx, `create table flyway_schema_history (installed_rank int primary key);`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrations.ApplyEventstream(ctx, emptyFlywayES, nil); err != nil {
+		t.Fatalf("empty Flyway ApplyEventstream failed: %v", err)
+	}
+
+	// 6. Closed pool propagates errors cleanly.
+	closedPool := openSchema(t)
+	closedPool.Close()
+	if _, err := migrations.Apply(ctx, closedPool, nil); err == nil {
+		t.Fatal("expected Apply error on closed pool")
+	}
+	if _, err := migrations.ApplyEventstream(ctx, closedPool, nil); err == nil {
+		t.Fatal("expected ApplyEventstream error on closed pool")
+	}
 }

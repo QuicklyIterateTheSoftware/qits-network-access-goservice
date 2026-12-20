@@ -96,4 +96,17 @@ func TestSaveAndLoadRoundTripAt0600(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(back, tun) {
 		t.Fatalf("loaded %+v, %v", back, err)
 	}
+
+	// Load missing & corrupt files + Parse non-JSON + Validate every missing field
+	if _, err := Load(filepath.Join(t.TempDir(), "missing.json")); err == nil {
+		t.Fatal("expected missing file error")
+	}
+	badPath := filepath.Join(t.TempDir(), "bad.json")
+	_ = os.WriteFile(badPath, []byte("{not-json"), 0o600)
+	if _, err := Load(badPath); err == nil {
+		t.Fatal("expected bad json error on Load")
+	}
+	if err := (Tunnel{Edge: Edge{TunnelCIDR: "bad", MTU: 100}}).Validate(); err == nil {
+		t.Fatal("expected Validate errors for empty/invalid Tunnel")
+	}
 }

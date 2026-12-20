@@ -179,4 +179,23 @@ func TestQueriesFullCRUD(t *testing.T) {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
+
+	// Verify canceled context propagates errors on all list queries.
+	cctx, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := q.ListPeers(cctx, store.ListPeersParams{}); err == nil {
+		t.Fatal("expected ListPeers error on canceled ctx")
+	}
+	if _, err := q.ListActivePeersByID(cctx); err == nil {
+		t.Fatal("expected ListActivePeersByID error on canceled ctx")
+	}
+	if _, err := q.ListActiveTunnelIPs(cctx); err == nil {
+		t.Fatal("expected ListActiveTunnelIPs error on canceled ctx")
+	}
+	if _, err := q.ListActiveDevicePeersOfOwner(cctx, &owner); err == nil {
+		t.Fatal("expected ListActiveDevicePeersOfOwner error on canceled ctx")
+	}
+	if _, err := q.ListNodes(cctx); err == nil {
+		t.Fatal("expected ListNodes error on canceled ctx")
+	}
 }

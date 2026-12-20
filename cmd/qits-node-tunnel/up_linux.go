@@ -27,6 +27,20 @@ import (
 // ifName is the tunnel interface on every node.
 const ifName = "qits0"
 
+// Overridable OS hooks for unit tests.
+var (
+	createTUN   = tun.CreateTUN
+	ifaceByName = net.InterfaceByName
+	applyLink   = configureLink
+	applyMTU    = setMTU
+	resolveDir  = "/run/systemd/resolve"
+	runCommand  = func(name string, args []string, out, errOut io.Writer) error {
+		cmd := exec.Command(name, args...)
+		cmd.Stdout, cmd.Stderr = out, errOut
+		return cmd.Run()
+	}
+)
+
 // up brings the node's tunnel up and holds it until SIGTERM or SIGINT: TUN qits0 at the answer's
 // MTU lowered to fit the link towards the edge (tunnel.MTU, kept there by mtuWatch), wireguard-go
 // in this process, the tunnel address and the routes (the edge's DNS address, then each network the
@@ -70,7 +84,7 @@ func up(dir string, log io.Writer) error {
 	chosen := tunnel.MTU(t.Edge.MTU, linkMTU)
 	fmt.Fprintf(log, "%s mtu %d (%s)\n", ifName, chosen.MTU, chosen.Why(linkName))
 
-	dev, err := tun.CreateTUN(ifName, chosen.MTU)
+	dev, err := createTUN(ifName, chosen.MTU)
 	if err != nil {
 		return fmt.Errorf("create TUN %s: %w", ifName, err)
 	}
@@ -84,13 +98,13 @@ func up(dir string, log io.Writer) error {
 		return fmt.Errorf("bring the WireGuard device up: %w", err)
 	}
 
-	link, err := net.InterfaceByName(ifName)
+	link, err := ifaceByName(ifName)
 	if err != nil {
 		return err
 	}
 	tunnelIP := netip.MustParseAddr(t.TunnelIP)
 	routes := t.Edge.Routes()
-	if err := configureLink(link.Index, tunnelIP, routes); err != nil {
+	if err := applyLink(link.Index, tunnelIP, routes); err != nil {
 		return err
 	}
 	names := make([]string, len(routes))
@@ -102,7 +116,7 @@ func up(dir string, log io.Writer) error {
 		edge:    t.Edge.MTU,
 		current: chosen.MTU,
 		measure: measure,
-		apply:   func(mtu int) error { return setMTU(link.Index, mtu) },
+		apply:   func(mtu int) error { return applyMTU(link.Index, mtu) },
 		log:     log,
 	}
 	if stop, err := watch.watch(); err != nil {
@@ -127,7 +141,7 @@ func up(dir string, log io.Writer) error {
 // `resolvectl domain ~<zone>` on qits0. Without systemd-resolved it says so and leaves DNS alone —
 // the tunnel still carries traffic to the edge's address.
 func splitDNS(t tunnel.Tunnel, log io.Writer) {
-	if info, err := os.Stat("/run/systemd/resolve"); err != nil || !info.IsDir() {
+	if info, err := os.Stat(resolveDir); err != nil || !info.IsDir() {
 		fmt.Fprintf(log, "warning: systemd-resolved is not running, so split DNS for %s is not set\n", t.Edge.Domain)
 		return
 	}
@@ -135,9 +149,7 @@ func splitDNS(t tunnel.Tunnel, log io.Writer) {
 		{"dns", ifName, t.Edge.DNSAddress},
 		{"domain", ifName, "~" + t.Edge.Domain},
 	} {
-		cmd := exec.Command("resolvectl", args...)
-		cmd.Stdout, cmd.Stderr = log, log
-		if err := cmd.Run(); err != nil {
+		if err := runCommand("resolvectl", args, log, log); err != nil {
 			fmt.Fprintf(log, "warning: resolvectl %v: %v; split DNS for %s is not set\n", args, err, t.Edge.Domain)
 			return
 		}
