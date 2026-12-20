@@ -1,20 +1,25 @@
-# This repository
+# qits-network-access-goservice
 
-> Replace this file with a description of what this component is and does.
+Unified Go implementation of **qits-network-access** (`qits-4248`): the WireGuard peer and node registry, private-edge gateway API, enrollment doors, and direct HTTPS ingress, shipped in a single container image alongside the static `qits-node-tunnel` node helper and `qits-access-companion` workstation companion.
 
-This is a **component repository** of a qits project. It was created blank and attached to its
-project's wrapper repository as a submodule, at `components/<component>/<repository>` — the
-directory says which component it belongs to, and its name tells a reader the role it plays
-(`-service`, `-daemon`, `-frontend`, `-app`, `-cli`, `-oci`, `-javalib`/`-jslib`). The name decides
-nothing: what kind of component it is is stated in `.config/qits/repository.yml`
-(`repository: { archetype: DAEMON }`) or when it is created.
+## Binaries in one image
 
-The wrapper is the project: a repository that is not one of its `.gitmodules` entries is not part of
-the project, and reconciling the wrapper is what puts a stray one back.
+- `/work/qits-network-access-goservice` — HTTP (`:8080`) and direct TLS (`:443`) service (`cmd/qits-network-access-goservice`).
+- `/work/node-tunnel/qits-node-tunnel` — static Linux node helper served by `GET /network-access/api/nodes/qits-node-tunnel` with SHA-256 `ETag` and `X-Qits-Version` (`cmd/qits-node-tunnel`).
+- `/work/companion/qits-access-companion` — workstation userspace WireGuard + HTTP CONNECT proxy run by `qits network-access up` as uid `65532:65532` with `/state` (`cmd/qits-access-companion`).
 
-## Files
+## Building and testing
 
-- `.config/qits/repository.yml` — this repository's qits configuration: its actions and bootstrap
-  chain. It is read in-container per workspace from your branch's checkout, so editing it is an
-  ordinary commit.
-- `.gitignore` — build output and local state, per language. Add yours as the component grows.
+```bash
+sqlc generate && sqlc vet
+go vet ./...
+go test -race -count=1 ./...
+```
+
+Contracts (`internal/contracts/`) verify:
+- `docs/openapi.yml` against all 20 registered operations (`TestOpenAPI`),
+- all 30 golden-master interactions (`TestGoldenMasters`),
+- all deployed consumer pacts for `qits-network-access-service` (`TestConsumerPacts`),
+- own consumer pacts for `qits-certificates-service`, `qits-events-service`, `qits-idp-service`, and `qits-system-goservice` (`TestOwnPacts`),
+- outbound call coverage (`TestEveryCallHasAPact`), and
+- `docs/database/networkaccess.md` + `docs/entities.json` (`TestEntityDiagram`, `TestEntityExposure`).

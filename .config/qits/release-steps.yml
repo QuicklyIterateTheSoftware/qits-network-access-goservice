@@ -1,0 +1,60 @@
+# Custom publish/publish image step for qits-network-access-goservice:
+# 1. Passes QITS_VERSION as a build-arg so the service binary stamps its released
+#    CalVer into GET /network-access/api/companion and X-Qits-Version.
+# 2. Generates the image's CycloneDX SBOM with `cyclonedx-gomod mod` across the
+#    root module (covering all three binaries: qits-network-access-goservice,
+#    qits-node-tunnel, and qits-access-companion), since the default go-service
+#    archetype expects exactly one `main` package.
+publish:
+  - name: publish image
+    memory: 6000
+    timeout: 3600
+    buildkit: true
+    script: |
+      line=$(sed -n \
+        '/^[[:space:]]*-[[:space:]]*{[[:space:]]*type:[[:space:]]*docker[[:space:]]*,/p' \
+        .config/qits/release.yml)
+      count=$(printf '%s' "$line" | grep -c . || true)
+      if [ "$count" != 1 ]; then
+        echo "release.yml declares $count docker artifacts and publish image pushes exactly one." >&2
+        exit 1
+      fi
+      declared=$(printf '%s' "$line" \
+        | sed -n 's/.*[{,][[:space:]]*name:[[:space:]]*\([^,}[:space:]]*\).*/\1/p')
+      sbom=$(printf '%s' "$line" \
+        | sed -n 's/.*[{,][[:space:]]*sbom:[[:space:]]*\([^,}[:space:]]*\).*/\1/p')
+      image=${declared#*/}
+      qits_domain=${QITS_DOMAIN:?this step was told no QITS_DOMAIN}
+      ref="registry.qits.$qits_domain/$QITS_IMAGE_REPOSITORY/$image:$QITS_VERSION"
+      echo "releasing $ref"
+      buildctl build --frontend dockerfile.v0 \
+        --local context=. --local dockerfile=docker \
+        --opt build-arg:QITS_DOMAIN="$qits_domain" \
+        --opt build-arg:QITS_VERSION="$QITS_VERSION" \
+        --opt build-arg:GOPROXY="${GOPROXY:-}" \
+        --opt build-arg:GONOSUMDB="${GONOSUMDB:-}" \
+        --secret id=qits-client-id,src=/tmp/qits-client-id \
+        --secret id=qits-client-secret,src=/tmp/qits-client-secret \
+        --output "type=image,name=$ref,push=true"
+
+      year=${QITS_VERSION%%.*}
+      month_day=${QITS_VERSION#*.}
+      time=${month_day#*.}
+      month_day=${month_day%%.*}
+      case "$month_day" in ???) month_day=0$month_day ;; esac
+      go_version=v0.$year$month_day.$time
+      case "$go_version" in
+        v0.[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].[0-9]*) ;;
+        *)
+          echo "release $QITS_VERSION makes no Go version (v0.YYYYMMDD.HMMSS): $go_version" >&2
+          exit 1 ;;
+      esac
+      tree=$(pwd -P)
+      sbom_tree=$(mktemp -d)/tree
+      git -c advice.detachedHead=false clone --quiet --no-tags --depth 1 \
+        --branch "$QITS_VERSION" "file://$tree" "$sbom_tree"
+      git -C "$sbom_tree" tag "$go_version"
+
+      mkdir -p "$(dirname "$sbom")"
+      cyclonedx-gomod mod -json -output "$tree/$sbom" "$sbom_tree"
+      echo "wrote $sbom for module at $go_version"

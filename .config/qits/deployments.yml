@@ -1,0 +1,28 @@
+# How qits-deployments deploys qits-network-access-goservice (qits-4248).
+#
+# Replaces Java qits-network-access-service in place via `renamed_from: qits-network-access`:
+# - Stops the old Java service before starting this one (`update_order: stop-first`) so two
+#   processes never hold the peer set or write the databases concurrently.
+# - Transitions both Postgres databases in place (`qits_network_access` ->
+#   `qits_network_access_goservice` and `qits_network_access_eventstream` ->
+#   `qits_network_access_goservice_eventstream`); `migrations.Apply` and `ApplyEventstream`
+#   perform the one-time Flyway handoff while preserving all nodes, peers, private edges,
+#   and pending outbox rows.
+# - Keeps `network-access.qits.<domain>` continuous on `qits-private` with direct HTTPS ingress.
+
+host: network-access
+routes: /network-access
+exposure: private
+
+renamed_from: qits-network-access
+
+health_path: /network-access/q/health/ready
+update_order: stop-first
+
+memory: 256m
+
+resources: postgresql:db, postgresql:eventstream:qits_network_access_goservice_eventstream, idp:client
+
+tls: wildcard
+ingress: direct
+certificate_reload: memory

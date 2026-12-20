@@ -1,0 +1,647 @@
+{
+  "formatVersion": 1,
+  "provider": "qits-network-access",
+  "publishesRecorded": true,
+  "states": [
+    {
+      "name": "a device peer behind a gateway that routes the overlay",
+      "slug": "a-device-peer-behind-a-gateway-that-routes-the-overlay",
+      "params": {
+        "peerId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "deletePrivateEdge",
+          "method": "DELETE",
+          "path": "/network-access/api/private-edges/qits-gateway",
+          "status": 204,
+          "file": "a-device-peer-behind-a-gateway-that-routes-the-overlay/deletePrivateEdge.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getPeer",
+          "method": "GET",
+          "path": "/network-access/api/peers/{peerId}",
+          "status": 200,
+          "file": "a-device-peer-behind-a-gateway-that-routes-the-overlay/getPeer.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getPeerAppConfig",
+          "method": "GET",
+          "path": "/network-access/api/peers/{peerId}/app-config",
+          "status": 200,
+          "file": "a-device-peer-behind-a-gateway-that-routes-the-overlay/getPeerAppConfig.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [
+              "$"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getPeerConfig",
+          "method": "GET",
+          "path": "/network-access/api/peers/{peerId}/config",
+          "status": 200,
+          "file": "a-device-peer-behind-a-gateway-that-routes-the-overlay/getPeerConfig.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [
+              "$"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getPeerTunnel",
+          "method": "GET",
+          "path": "/network-access/api/peers/{peerId}/tunnel",
+          "status": 200,
+          "file": "a-device-peer-behind-a-gateway-that-routes-the-overlay/getPeerTunnel.json",
+          "frozen": {
+            "ids": [
+              "$.peerId"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a device peer behind an announced private edge",
+      "slug": "a-device-peer-behind-an-announced-private-edge",
+      "params": {
+        "peerId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "claimPeer",
+          "method": "POST",
+          "path": "/network-access/api/peers/{peerId}/claim",
+          "status": 200,
+          "file": "a-device-peer-behind-an-announced-private-edge/claimPeer.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getEdgePeers",
+          "method": "GET",
+          "path": "/network-access/api/private-edges/qits-gateway/peers",
+          "status": 200,
+          "file": "a-device-peer-behind-an-announced-private-edge/getEdgePeers.json",
+          "frozen": {
+            "ids": [
+              "$.peers[*].peerId"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getPeer",
+          "method": "GET",
+          "path": "/network-access/api/peers/{peerId}",
+          "status": 200,
+          "file": "a-device-peer-behind-an-announced-private-edge/getPeer.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getPeerAppConfig",
+          "method": "GET",
+          "path": "/network-access/api/peers/{peerId}/app-config",
+          "status": 200,
+          "file": "a-device-peer-behind-an-announced-private-edge/getPeerAppConfig.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [
+              "$"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getPeerConfig",
+          "method": "GET",
+          "path": "/network-access/api/peers/{peerId}/config",
+          "status": 200,
+          "file": "a-device-peer-behind-an-announced-private-edge/getPeerConfig.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [
+              "$"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getPeerTunnel",
+          "method": "GET",
+          "path": "/network-access/api/peers/{peerId}/tunnel",
+          "status": 200,
+          "file": "a-device-peer-behind-an-announced-private-edge/getPeerTunnel.json",
+          "frozen": {
+            "ids": [
+              "$.peerId"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getPeers",
+          "method": "GET",
+          "path": "/network-access/api/peers",
+          "status": 200,
+          "file": "a-device-peer-behind-an-announced-private-edge/getPeers.json",
+          "frozen": {
+            "ids": [
+              "$[*].id"
+            ],
+            "instants": [
+              "$[*].createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "handOverPeer",
+          "method": "POST",
+          "path": "/network-access/api/enrollments/{peerId}/owner",
+          "body": {
+            "ownerUserId": "8d2e3f4a-5b6c-4d7e-9f80-a1b2c3d4e5f6"
+          },
+          "status": 409,
+          "file": "a-device-peer-behind-an-announced-private-edge/handOverPeer.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "revokePeer",
+          "method": "POST",
+          "path": "/network-access/api/peers/{peerId}/revoke",
+          "status": 200,
+          "file": "a-device-peer-behind-an-announced-private-edge/revokePeer.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.revokedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          },
+          "publishes": [
+            "PeerRevoked"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a device to enroll behind an announced private edge",
+      "slug": "a-device-to-enroll-behind-an-announced-private-edge",
+      "params": {
+        "ownerUserId": "00000000-0000-4000-8000-000000000001",
+        "publicKey": "AAAABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc="
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "enrollPeer",
+          "method": "POST",
+          "path": "/network-access/api/enrollments",
+          "body": {
+            "ownerUserId": "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+            "name": "phone",
+            "publicKey": "AAAABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc="
+          },
+          "status": 201,
+          "file": "a-device-to-enroll-behind-an-announced-private-edge/enrollPeer.json",
+          "frozen": {
+            "ids": [
+              "$.peerId"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          },
+          "publishes": [
+            "PeerRegistered"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a joined node",
+      "slug": "a-joined-node",
+      "params": {
+        "peerId": "00000000-0000-4000-8000-000000000001",
+        "targetId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getNode",
+          "method": "GET",
+          "path": "/network-access/api/nodes/{targetId}",
+          "status": 200,
+          "file": "a-joined-node/getNode.json",
+          "frozen": {
+            "ids": [
+              "$.targetId",
+              "$.peer.id",
+              "$.peer.targetId"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.lastJoinedAt",
+              "$.peer.createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getNodeTunnelAnswer",
+          "method": "GET",
+          "path": "/network-access/api/nodes/{targetId}/tunnel",
+          "status": 200,
+          "file": "a-joined-node/getNodeTunnelAnswer.json",
+          "frozen": {
+            "ids": [
+              "$.peerId"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getNodes",
+          "method": "GET",
+          "path": "/network-access/api/nodes",
+          "status": 200,
+          "file": "a-joined-node/getNodes.json",
+          "frozen": {
+            "ids": [
+              "$[*].targetId",
+              "$[*].peer.id",
+              "$[*].peer.targetId"
+            ],
+            "instants": [
+              "$[*].createdAt",
+              "$[*].lastJoinedAt",
+              "$[*].peer.createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a target to join behind an announced private edge",
+      "slug": "a-target-to-join-behind-an-announced-private-edge",
+      "params": {
+        "targetId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "joinNode",
+          "method": "POST",
+          "path": "/network-access/api/nodes/{targetId}/join",
+          "body": {
+            "name": "node-b",
+            "publicKey": "AAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc="
+          },
+          "status": 200,
+          "file": "a-target-to-join-behind-an-announced-private-edge/joinNode.json",
+          "frozen": {
+            "ids": [
+              "$.peerId"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          },
+          "publishes": [
+            "PeerRegistered"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a workstation to connect behind an announced private edge",
+      "slug": "a-workstation-to-connect-behind-an-announced-private-edge",
+      "params": {
+        "publicKey": "AAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc="
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "createPeer",
+          "method": "POST",
+          "path": "/network-access/api/peers",
+          "body": {
+            "name": "workstation",
+            "publicKey": "AAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc=",
+            "management": "CLI"
+          },
+          "status": 201,
+          "file": "a-workstation-to-connect-behind-an-announced-private-edge/createPeer.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          },
+          "publishes": [
+            "PeerRegistered"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an announced private edge",
+      "slug": "an-announced-private-edge",
+      "params": {
+        "publicKey": "AAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc="
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "createPeer",
+          "method": "POST",
+          "path": "/network-access/api/peers",
+          "body": {
+            "name": "laptop",
+            "publicKey": "AAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc="
+          },
+          "status": 201,
+          "file": "an-announced-private-edge/createPeer.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          },
+          "publishes": [
+            "PeerRegistered"
+          ]
+        },
+        {
+          "operationId": "getCompanion",
+          "method": "GET",
+          "path": "/network-access/api/companion",
+          "status": 200,
+          "file": "an-announced-private-edge/getCompanion.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getNodeTunnel",
+          "method": "GET",
+          "path": "/network-access/api/nodes/qits-node-tunnel",
+          "status": 200,
+          "file": "an-announced-private-edge/getNodeTunnel.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getPrivateEdge",
+          "method": "GET",
+          "path": "/network-access/api/private-edge",
+          "status": 200,
+          "file": "an-announced-private-edge/getPrivateEdge.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.announcedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "reportPrivateEdge",
+          "method": "PUT",
+          "path": "/network-access/api/private-edges/qits-gateway",
+          "body": {
+            "publicKey": "AAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc=",
+            "publicAddress": "46.224.171.33",
+            "listenPort": 47812,
+            "tunnelAddress": "100.96.0.1",
+            "tunnelCidr": "100.96.0.0/24",
+            "dnsAddress": "100.96.0.1",
+            "mtu": 1380,
+            "domain": "wohlben.eu",
+            "routedCidrs": [
+              "10.231.0.0/20"
+            ],
+            "reportedAt": "2026-12-01T10:00:00Z"
+          },
+          "status": 204,
+          "file": "an-announced-private-edge/reportPrivateEdge.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "an enrolled device peer asked about by a service client other than qits-onboarding",
+      "slug": "an-enrolled-device-peer-asked-about-by-a-service-client-other-than-qits-onboarding",
+      "params": {
+        "ownerUserId": "00000000-0000-4000-8000-000000000001",
+        "peerId": "00000000-0000-4000-8000-000000000002",
+        "publicKey": "AAAABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc="
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "enrollPeer",
+          "method": "POST",
+          "path": "/network-access/api/enrollments",
+          "body": {
+            "ownerUserId": "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+            "name": "phone",
+            "publicKey": "AAAABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc="
+          },
+          "status": 403,
+          "file": "an-enrolled-device-peer-asked-about-by-a-service-client-other-than-qits-onboarding/enrollPeer.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "handOverPeer",
+          "method": "POST",
+          "path": "/network-access/api/enrollments/{peerId}/owner",
+          "body": {
+            "ownerUserId": "8d2e3f4a-5b6c-4d7e-9f80-a1b2c3d4e5f6"
+          },
+          "status": 403,
+          "file": "an-enrolled-device-peer-asked-about-by-a-service-client-other-than-qits-onboarding/handOverPeer.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "an enrolled device peer behind an announced private edge",
+      "slug": "an-enrolled-device-peer-behind-an-announced-private-edge",
+      "params": {
+        "ownerUserId": "00000000-0000-4000-8000-000000000001",
+        "peerId": "00000000-0000-4000-8000-000000000002",
+        "publicKey": "AAAABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc="
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "enrollPeer",
+          "method": "POST",
+          "path": "/network-access/api/enrollments",
+          "body": {
+            "ownerUserId": "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+            "name": "phone",
+            "publicKey": "AAAABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc="
+          },
+          "status": 409,
+          "file": "an-enrolled-device-peer-behind-an-announced-private-edge/enrollPeer.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "handOverPeer",
+          "method": "POST",
+          "path": "/network-access/api/enrollments/{peerId}/owner",
+          "body": {
+            "ownerUserId": "8d2e3f4a-5b6c-4d7e-9f80-a1b2c3d4e5f6"
+          },
+          "status": 200,
+          "file": "an-enrolled-device-peer-behind-an-announced-private-edge/handOverPeer.json",
+          "frozen": {
+            "ids": [
+              "$.id",
+              "$.ownerUserId"
+            ],
+            "instants": [
+              "$.createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "no private edge has reported itself",
+      "slug": "no-private-edge-has-reported-itself",
+      "params": {
+        "ownerUserId": "00000000-0000-4000-8000-000000000001",
+        "publicKey": "AAAABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc="
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "enrollPeer",
+          "method": "POST",
+          "path": "/network-access/api/enrollments",
+          "body": {
+            "ownerUserId": "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+            "name": "phone",
+            "publicKey": "AAAABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc="
+          },
+          "status": 503,
+          "file": "no-private-edge-has-reported-itself/enrollPeer.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    }
+  ]
+}

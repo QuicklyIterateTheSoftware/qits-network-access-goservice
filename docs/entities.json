@@ -1,0 +1,327 @@
+{
+  "formatVersion": 2,
+  "application": "qits-network-access-goservice",
+  "entities": [
+    {
+      "entity": "qits.wohlben.eu/qits-network-access-goservice/internal/store.NaNode",
+      "table": "na_node",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getNode",
+          "method": "GET",
+          "path": "/network-access/api/nodes/{targetId}",
+          "dto": "NodeDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getNodeTunnelAnswer",
+          "method": "GET",
+          "path": "/network-access/api/nodes/{targetId}/tunnel",
+          "dto": "TunnelDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getNodes",
+          "method": "GET",
+          "path": "/network-access/api/nodes",
+          "dto": "NodeDto",
+          "kind": "schema",
+          "cardinality": "list"
+        },
+        {
+          "operationId": "joinNode",
+          "method": "POST",
+          "path": "/network-access/api/nodes/{targetId}/join",
+          "dto": "TunnelDto",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-network-access-goservice/internal/store.NaPeer",
+      "table": "na_peer",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "claimPeer",
+          "method": "POST",
+          "path": "/network-access/api/peers/{peerId}/claim",
+          "dto": "PeerDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "createPeer",
+          "method": "POST",
+          "path": "/network-access/api/peers",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "enrollPeer",
+          "method": "POST",
+          "path": "/network-access/api/enrollments",
+          "dto": "TunnelDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getEdgePeers",
+          "method": "GET",
+          "path": "/network-access/api/private-edges/{application}/peers",
+          "dto": "EdgePeersDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getNode",
+          "method": "GET",
+          "path": "/network-access/api/nodes/{targetId}",
+          "dto": "NodeDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getNodeTunnelAnswer",
+          "method": "GET",
+          "path": "/network-access/api/nodes/{targetId}/tunnel",
+          "dto": "TunnelDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getNodes",
+          "method": "GET",
+          "path": "/network-access/api/nodes",
+          "dto": "NodeDto",
+          "kind": "schema",
+          "cardinality": "list"
+        },
+        {
+          "operationId": "getPeer",
+          "method": "GET",
+          "path": "/network-access/api/peers/{peerId}",
+          "dto": "PeerDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getPeerAppConfig",
+          "method": "GET",
+          "path": "/network-access/api/peers/{peerId}/app-config",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getPeerConfig",
+          "method": "GET",
+          "path": "/network-access/api/peers/{peerId}/config",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getPeerTunnel",
+          "method": "GET",
+          "path": "/network-access/api/peers/{peerId}/tunnel",
+          "dto": "TunnelDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getPeers",
+          "method": "GET",
+          "path": "/network-access/api/peers",
+          "dto": "PeerDto",
+          "kind": "schema",
+          "cardinality": "list"
+        },
+        {
+          "operationId": "handOverPeer",
+          "method": "POST",
+          "path": "/network-access/api/enrollments/{peerId}/owner",
+          "dto": "PeerDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "joinNode",
+          "method": "POST",
+          "path": "/network-access/api/nodes/{targetId}/join",
+          "dto": "TunnelDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "revokePeer",
+          "method": "POST",
+          "path": "/network-access/api/peers/{peerId}/revoke",
+          "dto": "PeerDto",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-network-access-goservice/internal/store.NaPrivateEdge",
+      "table": "na_private_edge",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "claimPeer",
+          "method": "POST",
+          "path": "/network-access/api/peers/{peerId}/claim",
+          "dto": "PeerDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "createPeer",
+          "method": "POST",
+          "path": "/network-access/api/peers",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "deletePrivateEdge",
+          "method": "DELETE",
+          "path": "/network-access/api/private-edges/{application}",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "enrollPeer",
+          "method": "POST",
+          "path": "/network-access/api/enrollments",
+          "dto": "TunnelDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getNode",
+          "method": "GET",
+          "path": "/network-access/api/nodes/{targetId}",
+          "dto": "NodeDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getNodeTunnelAnswer",
+          "method": "GET",
+          "path": "/network-access/api/nodes/{targetId}/tunnel",
+          "dto": "TunnelDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getNodes",
+          "method": "GET",
+          "path": "/network-access/api/nodes",
+          "dto": "NodeDto",
+          "kind": "schema",
+          "cardinality": "list"
+        },
+        {
+          "operationId": "getPeer",
+          "method": "GET",
+          "path": "/network-access/api/peers/{peerId}",
+          "dto": "PeerDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getPeerAppConfig",
+          "method": "GET",
+          "path": "/network-access/api/peers/{peerId}/app-config",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getPeerConfig",
+          "method": "GET",
+          "path": "/network-access/api/peers/{peerId}/config",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getPeerTunnel",
+          "method": "GET",
+          "path": "/network-access/api/peers/{peerId}/tunnel",
+          "dto": "TunnelDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getPeers",
+          "method": "GET",
+          "path": "/network-access/api/peers",
+          "dto": "PeerDto",
+          "kind": "schema",
+          "cardinality": "list"
+        },
+        {
+          "operationId": "getPrivateEdge",
+          "method": "GET",
+          "path": "/network-access/api/private-edge",
+          "dto": "PrivateEdgeDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "handOverPeer",
+          "method": "POST",
+          "path": "/network-access/api/enrollments/{peerId}/owner",
+          "dto": "PeerDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "joinNode",
+          "method": "POST",
+          "path": "/network-access/api/nodes/{targetId}/join",
+          "dto": "TunnelDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "reportPrivateEdge",
+          "method": "PUT",
+          "path": "/network-access/api/private-edges/{application}",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "revokePeer",
+          "method": "POST",
+          "path": "/network-access/api/peers/{peerId}/revoke",
+          "dto": "PeerDto",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    }
+  ]
+}

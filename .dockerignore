@@ -1,0 +1,7 @@
+.git
+.qits-reports
+.sbom
+golden-masters
+pacts
+docs/database
+docs/entities.json

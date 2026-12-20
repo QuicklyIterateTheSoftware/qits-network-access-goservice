@@ -1,0 +1,16 @@
+{
+  "peerId": "00000000-0000-4000-8000-000000000001",
+  "tunnelIp": "100.96.0.10",
+  "edge": {
+    "publicKey": "AAAARgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc=",
+    "publicAddress": "46.224.171.33",
+    "listenPort": 47812,
+    "dnsAddress": "100.96.0.1",
+    "tunnelCidr": "100.96.0.0/24",
+    "mtu": 1380,
+    "domain": "wohlben.eu",
+    "routedCidrs": [
+      "10.231.0.0/20"
+    ]
+  }
+}
