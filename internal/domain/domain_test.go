@@ -111,7 +111,7 @@ func TestPeerRegistryLifecycleAndPoolExhaustion(t *testing.T) {
 		t.Fatal("expected duplicate name conflict")
 	}
 	// Second peer fills the 2-slot pool
-	p2, err := env.Registry.RegisterDevice(ctx, "phone", testkit.Key(11), domain.ManagementCLI, "alice", "alice", false)
+	p2, err := env.Registry.RegisterDevice(ctx, "phone", testkit.Key(11), domain.ManagementClient, "alice", "alice", false)
 	if err != nil || p2.TunnelIP != "100.96.0.6" {
 		t.Fatalf("p2: %+v, %v", p2, err)
 	}
@@ -423,11 +423,11 @@ func TestRegistryReadsClaimHandOverAndCleanup(t *testing.T) {
 		t.Fatal("expected 403 on Claim non-owner")
 	}
 	claimed, err := env.Registry.Claim(ctx, dev.ID, "alice")
-	if err != nil || claimed.Management != domain.ManagementCLI {
+	if err != nil || claimed.Management != domain.ManagementClient {
 		t.Fatalf("Claim: %+v, err=%v", claimed, err)
 	}
 	claimedAgain, err := env.Registry.Claim(ctx, dev.ID, "alice")
-	if err != nil || claimedAgain.Management != domain.ManagementCLI {
+	if err != nil || claimedAgain.Management != domain.ManagementClient {
 		t.Fatalf("Claim idempotent: %+v, err=%v", claimedAgain, err)
 	}
 
@@ -577,7 +577,7 @@ func TestRegistryReadsClaimHandOverAndCleanup(t *testing.T) {
 		t.Fatalf("NodeDeleted missing: deleted=%v err=%v", deleted, err)
 	}
 	// Custom clock & PeerRegistered with resolved ownerName
-	d2, err := envSmall.Registry.RegisterDevice(ctx, "d2", testkit.Key(84), domain.ManagementCLI, "11111111-1111-1111-1111-111111111111", "alice", false)
+	d2, err := envSmall.Registry.RegisterDevice(ctx, "d2", testkit.Key(84), domain.ManagementClient, "11111111-1111-1111-1111-111111111111", "alice", false)
 	if err != nil || !d2.CreatedAt.Equal(fixed) {
 		t.Fatalf("d2 with fixed clock: %+v, %v", d2, err)
 	}

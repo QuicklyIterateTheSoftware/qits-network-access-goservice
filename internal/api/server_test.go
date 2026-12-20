@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -295,6 +297,47 @@ func TestAllEndpointsAndErrorPaths(t *testing.T) {
 	var peer api.PeerDto
 	_ = json.NewDecoder(rPeer.Body).Decode(&peer)
 	rPeer.Body.Close()
+
+	// The former kind name CLI is an alias of CLIENT on input; answers always say CLIENT.
+	for i, in := range []string{"CLI", "client"} {
+		r := do("POST", "/network-access/api/peers", adminTok, `{"name":"client`+strconv.Itoa(i)+`","publicKey":"`+testkit.Key(60+i)+`","management":"`+in+`"}`)
+		if r.StatusCode != 201 {
+			t.Fatalf("createPeer management %q = %d", in, r.StatusCode)
+		}
+		var dto api.PeerDto
+		_ = json.NewDecoder(r.Body).Decode(&dto)
+		r.Body.Close()
+		if dto.Management != "CLIENT" {
+			t.Fatalf("createPeer management %q answered %q, want CLIENT", in, dto.Management)
+		}
+	}
+	for _, f := range []string{"CLI", "CLIENT"} {
+		r := do("GET", "/network-access/api/peers?management="+f, adminTok, "")
+		if r.StatusCode != 200 {
+			t.Fatalf("getPeers management=%s = %d", f, r.StatusCode)
+		}
+		var list []api.PeerDto
+		_ = json.NewDecoder(r.Body).Decode(&list)
+		r.Body.Close()
+		if len(list) < 2 {
+			t.Fatalf("getPeers management=%s returned %d peers, want the CLIENT ones", f, len(list))
+		}
+		for _, p := range list {
+			if p.Management != "CLIENT" {
+				t.Fatalf("getPeers management=%s returned %q", f, p.Management)
+			}
+		}
+	}
+	if r := do("POST", "/network-access/api/peers", adminTok, `{"name":"nope","publicKey":"`+testkit.Key(62)+`","management":"PLATFORM"}`); r.StatusCode != 400 {
+		t.Fatalf("createPeer PLATFORM = %d", r.StatusCode)
+	} else {
+		var e map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&e)
+		r.Body.Close()
+		if m, _ := e["message"].(string); !strings.Contains(m, "managed by CLIENT or MANUAL, never PLATFORM") {
+			t.Fatalf("PLATFORM refusal text = %v", e)
+		}
+	}
 
 	if r := do("GET", "/network-access/api/peers?kind=DEVICE&management=MANUAL&status=ACTIVE&owner=me", adminTok, ""); r.StatusCode != 200 {
 		t.Fatalf("getPeers filtered = %d", r.StatusCode)

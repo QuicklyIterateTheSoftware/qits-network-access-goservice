@@ -150,7 +150,7 @@ func TestQueriesFullCRUD(t *testing.T) {
 		t.Fatalf("ListActiveDevicePeersOfOwner: %d, err=%v", len(devs), err)
 	}
 
-	if err := tq.UpdatePeerManagement(ctx, store.UpdatePeerManagementParams{ID: peer1PG, Management: "CLI"}); err != nil {
+	if err := tq.UpdatePeerManagement(ctx, store.UpdatePeerManagementParams{ID: peer1PG, Management: "CLIENT"}); err != nil {
 		t.Fatalf("UpdatePeerManagement: %v", err)
 	}
 	newOwner := "user-2"

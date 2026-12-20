@@ -239,7 +239,7 @@ func (r *PeerRegistry) RegisterDevice(ctx context.Context, name, publicKey strin
 		return Peer{}, err
 	}
 	if management == ManagementPlatform {
-		return Peer{}, BadRequest("a device is managed by CLI or MANUAL, never PLATFORM")
+		return Peer{}, BadRequest("a device is managed by CLIENT or MANUAL, never PLATFORM")
 	}
 	var ownerName *string
 	if r.UserNames != nil {
@@ -336,7 +336,7 @@ func (r *PeerRegistry) insertDevice(ctx context.Context, name, publicKey string,
 	return peer, nil
 }
 
-// Claim marks caller's ACTIVE MANUAL device as CLI (idempotent on CLI).
+// Claim marks caller's ACTIVE MANUAL device as CLIENT (idempotent on CLIENT).
 func (r *PeerRegistry) Claim(ctx context.Context, id, caller string) (Peer, error) {
 	tx, err := r.Pool.Begin(ctx)
 	if err != nil {
@@ -358,7 +358,7 @@ func (r *PeerRegistry) Claim(ctx context.Context, id, caller string) (Peer, erro
 	}
 	peer := peerFromGetRow(row)
 	if peer.Kind != PeerKindDevice {
-		return Peer{}, Conflict("only a device can be a CLI connection")
+		return Peer{}, Conflict("only a device can be a CLIENT (qits client) connection")
 	}
 	if peer.OwnerUserID == nil || *peer.OwnerUserID != caller {
 		return Peer{}, Forbidden("only the device's owner may claim it")
@@ -366,18 +366,18 @@ func (r *PeerRegistry) Claim(ctx context.Context, id, caller string) (Peer, erro
 	if peer.Status != StatusActive {
 		return Peer{}, Conflict("the peer is revoked")
 	}
-	if peer.Management != ManagementCLI {
+	if peer.Management != ManagementClient {
 		if err := q.UpdatePeerManagement(ctx, store.UpdatePeerManagementParams{
 			ID:         uid,
-			Management: string(ManagementCLI),
+			Management: string(ManagementClient),
 		}); err != nil {
 			return Peer{}, err
 		}
-		peer.Management = ManagementCLI
+		peer.Management = ManagementClient
 		if err := tx.Commit(ctx); err != nil {
 			return Peer{}, err
 		}
-		r.log().Info("claimed device peer as CLI connection", "caller", caller, "peerId", peer.ID)
+		r.log().Info("claimed device peer as CLIENT (qits client) connection", "caller", caller, "peerId", peer.ID)
 	}
 	return peer, nil
 }

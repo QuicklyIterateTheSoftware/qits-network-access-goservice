@@ -659,7 +659,7 @@ paths:
         - qits:system
   /network-access/api/peers/{peerId}/claim:
     post:
-      summary: Mark the caller's device as a CLI connection; idempotent on one
+      summary: Mark the caller's device as a CLIENT (qits client) connection; idempotent on one
       operationId: claimPeer
       parameters:
       - name: peerId
@@ -669,7 +669,7 @@ paths:
           $ref: "#/components/schemas/UUID"
       responses:
         "200":
-          description: "The peer, managed by CLI"
+          description: "The peer, managed by CLIENT"
           content:
             application/json:
               schema:

@@ -904,8 +904,8 @@ func parseManagementValue(raw string) (domain.PeerManagement, error) {
 	switch strings.ToUpper(strings.TrimSpace(raw)) {
 	case string(domain.ManagementPlatform):
 		return domain.ManagementPlatform, nil
-	case string(domain.ManagementCLI):
-		return domain.ManagementCLI, nil
+	case string(domain.ManagementClient), "CLI": // "CLI" is the former name of CLIENT
+		return domain.ManagementClient, nil
 	case string(domain.ManagementManual):
 		return domain.ManagementManual, nil
 	default:
@@ -933,7 +933,7 @@ func parseDeviceManagement(raw *string) (domain.PeerManagement, error) {
 		return "", err
 	}
 	if v == domain.ManagementPlatform {
-		return "", domain.BadRequest("a device is managed by CLI or MANUAL, never PLATFORM")
+		return "", domain.BadRequest("a device is managed by CLIENT or MANUAL, never PLATFORM")
 	}
 	return v, nil
 }

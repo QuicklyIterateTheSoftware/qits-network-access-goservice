@@ -21,8 +21,10 @@ type PeerManagement string
 
 const (
 	ManagementPlatform PeerManagement = "PLATFORM"
-	ManagementCLI      PeerManagement = "CLI"
-	ManagementManual   PeerManagement = "MANUAL"
+	// ManagementClient: a qits client keeps the config current itself: the CLI's companion of
+	// `qits network-access up`, or the qits Android app. Formerly "CLI", still accepted on input.
+	ManagementClient PeerManagement = "CLIENT"
+	ManagementManual PeerManagement = "MANUAL"
 )
 
 type PeerStatus string

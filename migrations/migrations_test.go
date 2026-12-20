@@ -163,3 +163,37 @@ func TestFlywayCutoverPreservesDataAndOutbox(t *testing.T) {
 		t.Fatal("expected ApplyEventstream error on closed pool")
 	}
 }
+
+func TestPeerManagementCLIBecomesClient(t *testing.T) {
+	ctx := context.Background()
+	pool := openSchema(t)
+	v1, err := migrations.FS.ReadFile("V0001__network_access.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, string(v1)); err != nil {
+		t.Fatal(err)
+	}
+	const cols = `(id, kind, management, name, public_key, tunnel_ip, owner_user_id, status, created_at, created_by)`
+	if _, err := pool.Exec(ctx, `insert into na_peer `+cols+` values
+		('00000000-0000-0000-0000-0000000000a1', 'DEVICE', 'CLI', 'phone', 'k1', '100.96.0.10', 'alice', 'ACTIVE', now(), 'alice'),
+		('00000000-0000-0000-0000-0000000000a2', 'DEVICE', 'MANUAL', 'laptop', 'k2', '100.96.0.11', 'alice', 'ACTIVE', now(), 'alice')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrations.Apply(ctx, pool, nil); err != nil {
+		t.Fatalf("Apply failed: %v", err)
+	}
+	var got string
+	if err := pool.QueryRow(ctx, `select management from na_peer where name = 'phone'`).Scan(&got); err != nil || got != "CLIENT" {
+		t.Fatalf("CLI row should be CLIENT, got %q, %v", got, err)
+	}
+	if err := pool.QueryRow(ctx, `select management from na_peer where name = 'laptop'`).Scan(&got); err != nil || got != "MANUAL" {
+		t.Fatalf("MANUAL row should stay, got %q, %v", got, err)
+	}
+	if _, err := pool.Exec(ctx, `update na_peer set management = 'CLI' where name = 'laptop'`); err == nil {
+		t.Fatal("the check must reject 'CLI' after V0002")
+	}
+	if _, err := pool.Exec(ctx, `update na_peer set management = 'CLIENT' where name = 'laptop'`); err != nil {
+		t.Fatalf("the check must accept CLIENT: %v", err)
+	}
+}
