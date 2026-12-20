@@ -1,15 +1,23 @@
-# How this repository releases: the packaged go-service archetype with a custom
-# `publish/publish image` step in `.config/qits/release-steps.yml` that passes
-# QITS_VERSION into the image build (for GET /companion and X-Qits-Version) and
-# emits one module-level CycloneDX SBOM covering all three Go binaries.
+# How this repository releases: the packaged go-service archetype, with
+# `build.args.QITS_VERSION: "${VERSION}"` so the container image bakes the
+# release CalVer into the Go binaries (for GET /companion and X-Qits-Version).
+#
+# The Go service now owns the `network-access` host, OpenAPI docs, and contracts
+# (qits-4248); `provider` remains qits-network-access-service so every deployed
+# consumer pact continues verifying.
 archetype: go-service
 
 artifacts:
-  - { type: docker, name: qits/qits-network-access-goservice, sbom: .sbom/sbom.json }
-  - { type: docs, name: "@apidocs/qits-network-access-goservice", path: docs/openapi.yml }
+  - type: docker
+    name: qits/qits-network-access-goservice
+    sbom: .sbom/sbom.json
+    build:
+      args:
+        QITS_VERSION: "${VERSION}"
+  - { type: docs, name: "@apidocs/qits-network-access", path: docs/openapi.yml }
 
 contracts:
-  application: qits-network-access-goservice
+  application: qits-network-access
   provider: qits-network-access-service
   golden-masters: { from: golden-masters/, packages: [maven, npm, go] }
   entities: docs/entities.json

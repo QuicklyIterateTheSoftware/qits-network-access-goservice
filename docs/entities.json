@@ -1,6 +1,6 @@
 {
   "formatVersion": 2,
-  "application": "qits-network-access-goservice",
+  "application": "qits-network-access",
   "entities": [
     {
       "entity": "qits.wohlben.eu/qits-network-access-goservice/internal/store.NaNode",
