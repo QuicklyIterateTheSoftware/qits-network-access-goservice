@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
@@ -34,7 +35,16 @@ var (
 	applyLink   = configureLink
 	applyMTU    = setMTU
 	resolveDir  = "/run/systemd/resolve"
-	runCommand  = func(name string, args []string, out, errOut io.Writer) error {
+	// dnsEvery is how often dnsRoute looks at the handshake.
+	dnsEvery      = 2 * time.Second
+	lastHandshake = func(wg *device.Device) (time.Time, error) {
+		state, err := wg.IpcGet()
+		if err != nil {
+			return time.Time{}, err
+		}
+		return wgipc.LastHandshake(state)
+	}
+	runCommand = func(name string, args []string, out, errOut io.Writer) error {
 		cmd := exec.Command(name, args...)
 		cmd.Stdout, cmd.Stderr = out, errOut
 		return cmd.Run()
@@ -45,7 +55,7 @@ var (
 // MTU lowered to fit the link towards the edge (tunnel.MTU, kept there by mtuWatch), wireguard-go
 // in this process, the tunnel address and the routes (the edge's DNS address, then each network the
 // edge routes, qits-3259) by netlink, and
-// split DNS for the platform's zone when systemd-resolved runs.
+// split DNS for the platform's zone while the edge answers (dnsRoute).
 func up(dir string, log io.Writer) error {
 	t, err := tunnel.Load(filepath.Join(dir, "tunnel.json"))
 	if err != nil {
@@ -124,7 +134,14 @@ func up(dir string, log io.Writer) error {
 	} else {
 		defer stop()
 	}
-	splitDNS(t, log)
+	stopDNS := (&dnsRoute{
+		handshake: func() (time.Time, error) { return lastHandshake(wg) },
+		set:       func() { splitDNS(t, log) },
+		clear:     func() { clearDNS(t, log) },
+		now:       time.Now,
+		log:       log,
+	}).watch(dnsEvery)
+	defer stopDNS()
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
@@ -153,5 +170,15 @@ func splitDNS(t tunnel.Tunnel, log io.Writer) {
 			fmt.Fprintf(log, "warning: resolvectl %v: %v; split DNS for %s is not set\n", args, err, t.Edge.Domain)
 			return
 		}
+	}
+}
+
+// clearDNS takes splitDNS's settings off qits0 again.
+func clearDNS(t tunnel.Tunnel, log io.Writer) {
+	if info, err := os.Stat(resolveDir); err != nil || !info.IsDir() {
+		return
+	}
+	if err := runCommand("resolvectl", []string{"revert", ifName}, log, log); err != nil {
+		fmt.Fprintf(log, "warning: resolvectl revert %s: %v; names in %s may not resolve\n", ifName, err, t.Edge.Domain)
 	}
 }

@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.zx2c4.com/wireguard/conn"
+	"golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun"
 	"golang.zx2c4.com/wireguard/tun/tuntest"
 
@@ -74,8 +76,10 @@ func TestUpLifecycleAndSplitDNS(t *testing.T) {
 
 	// Save & restore hooks
 	origCreate, origIface, origApply, origMTU, origResDir, origRun := createTUN, ifaceByName, applyLink, applyMTU, resolveDir, runCommand
+	origHandshake := lastHandshake
 	t.Cleanup(func() {
 		createTUN, ifaceByName, applyLink, applyMTU, resolveDir, runCommand = origCreate, origIface, origApply, origMTU, origResDir, origRun
+		lastHandshake = origHandshake
 	})
 
 	// Error creating TUN
@@ -113,6 +117,7 @@ func TestUpLifecycleAndSplitDNS(t *testing.T) {
 		return nil
 	}
 	applyMTU = func(int, int) error { return nil }
+	lastHandshake = func(*device.Device) (time.Time, error) { return time.Now(), nil }
 
 	done := make(chan error, 1)
 	go func() { done <- up(dir, &logBuf) }()
@@ -128,6 +133,32 @@ func TestUpLifecycleAndSplitDNS(t *testing.T) {
 	}
 	if len(cmds) != 2 {
 		t.Fatalf("expected 2 resolvectl invocations, got %v", cmds)
+	}
+
+	// clearDNS: one revert, a warning when it fails, nothing without systemd-resolved
+	cmds = nil
+	clearDNS(tunCfg, &logBuf)
+	if len(cmds) != 1 || strings.Join(cmds[0], " ") != "resolvectl revert qits0" {
+		t.Fatalf("clearDNS ran %v", cmds)
+	}
+	resolveDir = filepath.Join(resDir, "missing")
+	clearDNS(tunCfg, &logBuf)
+	if len(cmds) != 1 {
+		t.Fatalf("clearDNS without resolved ran %v", cmds)
+	}
+	resolveDir = resDir
+	runCommand = func(string, []string, io.Writer, io.Writer) error { return errors.New("boom") }
+	logBuf.Reset()
+	clearDNS(tunCfg, &logBuf)
+	if !strings.Contains(logBuf.String(), "warning: resolvectl revert") {
+		t.Fatalf("expected a revert warning, got %q", logBuf.String())
+	}
+
+	// A device that never shook hands reads as no handshake.
+	bare := device.NewDevice(tuntest.NewChannelTUN().TUN(), conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, ""))
+	defer bare.Close()
+	if at, err := origHandshake(bare); err != nil || !at.IsZero() {
+		t.Fatalf("a new device's handshake = %v, %v", at, err)
 	}
 
 	// splitDNS: missing dir warning + resolvectl failure warning
