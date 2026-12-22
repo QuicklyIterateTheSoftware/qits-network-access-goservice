@@ -26,7 +26,10 @@ import (
 	systemgoldenmasters "qits.wohlben.eu/qits-system-golden-masters"
 )
 
-func TestMain(m *testing.M) { testkit.Main(m) }
+func TestMain(m *testing.M) {
+	contracts.RoleFindingsFail = true
+	testkit.Main(m)
+}
 
 func start(t *testing.T) (*testkit.Env, *states) {
 	env := testkit.Start(t, testkit.Options{})
@@ -38,6 +41,10 @@ func TestOpenAPI(t *testing.T) {
 	contracts.CheckOpenAPI(t, contracts.OpenAPIOptions{
 		Register: func(m contracts.Mux) {
 			env.Handler.RegisterDocumented(api.Mux(m))
+			// The routes api.New adds beside the operations.
+			for _, path := range []string{"health", "health/", "openapi"} {
+				m.Handle("/network-access/q/"+path, env.Handler)
+			}
 		},
 	})
 }

@@ -15,7 +15,7 @@ Unified Go implementation of `qits-network-access` (qits-4248), carrying the HTT
 - `internal/api/` — HTTP handlers for all 20 OpenAPI operations, wire DTOs, role/service-client checks.
 - `internal/bus/` — durable `TargetDeleted` and `UserDeleted` eventstream listeners.
 - `internal/system/`, `internal/idp/`, `internal/certificate/`, `internal/ingress/` — platform integrations.
-- `internal/contracts/` — `TestOpenAPI`, `TestGoldenMasters`, `TestConsumerPacts`, `TestOwnPacts`, `TestEveryCallHasAPact`, `TestEntityDiagram`, `TestEntityExposure`.
+- `internal/contracts/` — `TestOpenAPI`, `TestRoles`, `TestGoldenMasters`, `TestConsumerPacts`, `TestOwnPacts`, `TestEveryCallHasAPact`, `TestEntityDiagram`, `TestEntityExposure`.
 
 ## Conventions
 
