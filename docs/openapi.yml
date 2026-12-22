@@ -338,6 +338,15 @@ paths:
     get:
       summary: "The joined nodes, with their active peers"
       operationId: getNodes
+      x-qits-action:
+        version: 1
+        command: network-access nodes
+        summary: "List the execution targets joined to the private network: name, tunnel address, when each last joined, and its target id."
+        examples:
+        - qits network-access nodes
+        - qits network-access nodes -o json
+        output:
+          columns: [name, peer.tunnelIp, lastJoinedAt, targetId]
       responses:
         "200":
           description: "The nodes, by name"
@@ -569,6 +578,10 @@ paths:
       responses:
         "201":
           description: The new DEVICE peer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PeerDto"
         "400":
           description: "A bad name, public key or management"
         "409":
@@ -796,6 +809,17 @@ paths:
     get:
       summary: The edge configs are rendered against
       operationId: getPrivateEdge
+      x-qits-action:
+        version: 1
+        command: network-access edge
+        summary: "Show the WireGuard gateway the network runs through (qits-gateway): its public address and port, its WireGuard key, the tunnel network, its DNS address, MTU and domain, and when it last announced itself."
+        notes:
+        - "HTTP 404: no gateway has announced itself."
+        examples:
+        - qits network-access edge
+        - qits network-access edge -o json
+        output:
+          columns: [application, publicAddress, listenPort, publicKey, tunnelAddress, tunnelCidr, dnsAddress, mtu, domain, announcedAt]
       responses:
         "200":
           description: The edge
@@ -855,8 +879,23 @@ paths:
       summary: Delete an edge's row; configs then render against the remaining edge
         (the rollback of the gateway cutover deletes qits-gateway)
       operationId: deletePrivateEdge
+      x-qits-action:
+        version: 1
+        command: network-access delete-edge
+        summary: Delete one tunnel endpoint row in qits-network-access.
+        notes:
+        - "Every WireGuard config and tunnel answer is rendered against the row that wins: qits-gateway's while it has one, else the newest announced. The edges are retired, so the only use left is clearing a stale row; never delete qits-gateway's: the rows left behind would point at an address that no longer answers."
+        - "It changes no tunnel that is up: a device or node keeps the config it holds until it fetches a new one (`qits network-access up` again, a node's next join, or a config downloaded again). A gateway that announces itself again writes its row back."
+        - "`qits network-access edge` shows the gateway configs render against now."
+        - "HTTP 404: no row for that application. HTTP 400: not a DNS label."
+        - Takes qits:admin or qits:system.
+        examples:
+        - qits network-access delete-edge <application>
+        args:
+          application: { position: 1 }
       parameters:
       - name: application
+        description: The row's application, as `edge` names it.
         in: path
         required: true
         schema:
@@ -916,6 +955,19 @@ paths:
       security:
       - SecurityScheme:
         - qits:system
+x-qits-action-groups:
+  network-access:
+    summary: "Reach the platform's private apps from this workstation: `up` runs the network-access companion in Docker, a WireGuard tunnel to the platform's WireGuard gateway (qits-gateway) with a proxy on 127.0.0.1:47813, and from then on every qits command, and a browser too, dials the platform's hosts through it."
+    notes:
+    - "The companion's state is the Docker volume qits-network-access-companion (its private key never leaves it) and $XDG_CONFIG_HOME/qits/access.json (the peer and the proxy)."
+    - "A browser reaches the same tunnel through the companion's proxy auto-config file: set its proxy auto-config URL to http://127.0.0.1:47813/proxy.pac."
+    - "peers, nodes, edge and config read what the network-access page shows: the peers in three lists (platform managed, qits clients, managed by hand), the joined execution targets, the WireGuard gateway the tunnels end at, and a device's WireGuard config."
+    - "delete-edge deletes one stale tunnel endpoint row."
+    - "up, down and status are workstation commands, signed in as a person: with QITS_TOKEN or inside the platform they refuse, because host containers reach the platform's services over the overlay. The exception is `up --dry-run` and `down --dry-run`, which also run with QITS_TOKEN: they run nothing and only print the docker commands, which is how a workspace live-checks this command."
+    - "Registering a device takes qits:admin."
+    - "QITS_NETWORK_ACCESS_PROXY=<url> names the companion's address instead of access.json's, and QITS_NETWORK_ACCESS_PROXY=off sends every call direct."
+    - "Only https and wss calls to hosts under the platform's domain go through the companion; loopback and every QITS_URL_* address go direct. When the companion does not answer, calls go direct with one warning."
+    - "Git follows too, for the git host only and with no command of its own: when `qits git-login --configure` set Git up for it, `up` sets that host's http.<origin>.proxy in your --global Git config to the companion and `down` unsets it, `qits session-daemon` keeps the line in step while it runs (reconnects included), and `qits git-credential` repairs it on the next fetch."
 x-qits-subtrees:
   /network-access/q/health:
     get:

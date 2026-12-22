@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "commands": {
+    "network-access delete-edge": {
+      "args": [
+        {
+          "names": [
+            "\u003c1\u003e"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "network-access edge": {},
+    "network-access nodes": {}
+  }
+}

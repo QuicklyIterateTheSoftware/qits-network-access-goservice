@@ -66,8 +66,8 @@
           "operationId": "createPeer",
           "method": "POST",
           "path": "/network-access/api/peers",
-          "dto": null,
-          "kind": null,
+          "dto": "PeerDto",
+          "kind": "schema",
           "cardinality": "single"
         },
         {
@@ -197,8 +197,8 @@
           "operationId": "createPeer",
           "method": "POST",
           "path": "/network-access/api/peers",
-          "dto": null,
-          "kind": null,
+          "dto": "PeerDto",
+          "kind": "schema",
           "cardinality": "single"
         },
         {
