@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -376,6 +377,20 @@ func TestAllEndpointsAndErrorPaths(t *testing.T) {
 	if r := do("GET", "/network-access/api/peers/"+peer.ID+"/tunnel", adminTok, ""); r.StatusCode != 200 {
 		t.Fatalf("getPeerTunnel = %d", r.StatusCode)
 	}
+	appConfig := func(path string, want int) string {
+		r := do("GET", "/network-access/api/peers/"+peer.ID+path, adminTok, "")
+		defer r.Body.Close()
+		raw, err := io.ReadAll(r.Body)
+		if err != nil || r.StatusCode != want {
+			t.Fatalf("GET %s = %d %v, want %d", path, r.StatusCode, err, want)
+		}
+		return string(raw)
+	}
+	app, linux := appConfig("/app-config", 200), appConfig("/config", 200)
+	if app == linux || appConfig("/config?app=true", 200) != app || appConfig("/config?app=false", 200) != linux {
+		t.Fatalf("config?app: %s\n%s", app, linux)
+	}
+	appConfig("/config?app=maybe", 400)
 	if r := do("GET", "/network-access/api/peers/bad/tunnel", adminTok, ""); r.StatusCode != 404 {
 		t.Fatalf("getPeerTunnel bad uuid = %d", r.StatusCode)
 	}

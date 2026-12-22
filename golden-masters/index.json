@@ -176,6 +176,25 @@
           }
         },
         {
+          "operationId": "getPeerLists",
+          "method": "GET",
+          "path": "/network-access/api/peer-lists",
+          "status": 200,
+          "file": "a-device-peer-behind-an-announced-private-edge/getPeerLists.json",
+          "frozen": {
+            "ids": [
+              "$.manual[*].id",
+              "$.peers[*].id"
+            ],
+            "instants": [
+              "$.manual[*].createdAt",
+              "$.peers[*].createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
           "operationId": "getPeerTunnel",
           "method": "GET",
           "path": "/network-access/api/peers/{peerId}/tunnel",
@@ -281,6 +300,34 @@
       ]
     },
     {
+      "name": "a device with a WireGuard app behind an announced private edge",
+      "slug": "a-device-with-a-wireguard-app-behind-an-announced-private-edge",
+      "params": {
+        "peerId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getPeerConfig",
+          "method": "GET",
+          "path": "/network-access/api/peers/{peerId}/config",
+          "query": {
+            "app": "true"
+          },
+          "status": 200,
+          "file": "a-device-with-a-wireguard-app-behind-an-announced-private-edge/getPeerConfig.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [
+              "$"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a joined node",
       "slug": "a-joined-node",
       "params": {
@@ -341,6 +388,27 @@
               "$[*].createdAt",
               "$[*].lastJoinedAt",
               "$[*].peer.createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getPeerLists",
+          "method": "GET",
+          "path": "/network-access/api/peer-lists",
+          "status": 200,
+          "file": "a-joined-node/getPeerLists.json",
+          "frozen": {
+            "ids": [
+              "$.platform[*].id",
+              "$.peers[*].id",
+              "$.platform[*].targetId",
+              "$.peers[*].targetId"
+            ],
+            "instants": [
+              "$.platform[*].createdAt",
+              "$.peers[*].createdAt"
             ],
             "strings": [],
             "listFilteredTo": null

@@ -37,6 +37,22 @@ type PeerDto struct {
 	ConfigCurrent bool    `json:"configCurrent"`
 }
 
+// PeerListsDto is every peer, by who keeps its config current. Peers has the
+// same ones in one list: the platform's, the clients', then the manual ones.
+type PeerListsDto struct {
+	Platform []PeerDto    `json:"platform"`
+	CLI      []PeerDto    `json:"cli"`
+	Manual   []PeerDto    `json:"manual"`
+	Peers    []PeerRowDto `json:"peers"`
+}
+
+// PeerRowDto is a peer that says in words whether its config is current, and
+// who acts when it is not. Config is null for a peer that is not active.
+type PeerRowDto struct {
+	PeerDto
+	Config *string `json:"config"`
+}
+
 type NodeDto struct {
 	TargetID     string   `json:"targetId"`
 	Name         string   `json:"name"`
@@ -161,6 +177,37 @@ func peerDtoOf(p domain.Peer, edge *domain.PrivateEdge) PeerDto {
 		RevokeReason:  reason,
 		ConfigCurrent: domain.ConfigCurrent(p.ConfigRoutedCIDRs, edge),
 	}
+}
+
+func peerListsOf(peers []domain.Peer, edge *domain.PrivateEdge) PeerListsDto {
+	lists := PeerListsDto{Platform: []PeerDto{}, CLI: []PeerDto{}, Manual: []PeerDto{}, Peers: []PeerRowDto{}}
+	for _, kind := range []struct {
+		management domain.PeerManagement
+		list       *[]PeerDto
+		stale      string
+	}{
+		{domain.ManagementPlatform, &lists.Platform, "not current: its runner updates it"},
+		{domain.ManagementClient, &lists.CLI, "not current: the qits client on that machine updates it (the CLI at its next up or status)"},
+		{domain.ManagementManual, &lists.Manual, "not current: download it again"},
+	} {
+		for _, p := range peers {
+			if p.Management != kind.management {
+				continue
+			}
+			dto := peerDtoOf(p, edge)
+			row := PeerRowDto{PeerDto: dto}
+			if p.Status == domain.StatusActive {
+				config := "current"
+				if !dto.ConfigCurrent {
+					config = kind.stale
+				}
+				row.Config = &config
+			}
+			*kind.list = append(*kind.list, dto)
+			lists.Peers = append(lists.Peers, row)
+		}
+	}
+	return lists
 }
 
 func nodeDtoOf(n domain.Node, peer *domain.Peer, edge *domain.PrivateEdge) NodeDto {
