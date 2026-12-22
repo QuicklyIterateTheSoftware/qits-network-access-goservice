@@ -102,7 +102,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	httpx.Middleware(s.mux).ServeHTTP(w, r)
 }
 
-// RegisterDocumented registers all 20 OpenAPI operations on m.
+// RegisterDocumented registers all OpenAPI operations on m.
 func (s *Server) RegisterDocumented(m Mux) {
 	handle := func(pattern string, roles []string, fn http.HandlerFunc) {
 		var h http.Handler = fn
@@ -128,6 +128,7 @@ func (s *Server) RegisterDocumented(m Mux) {
 
 	// Peers
 	handle("GET "+apiPrefix+"/peers", readRoles, s.getPeers)
+	handle("GET "+apiPrefix+"/peer-lists", readRoles, s.getPeerLists)
 	handle("POST "+apiPrefix+"/peers", writeRoles, s.createPeer)
 	handle("GET "+apiPrefix+"/peers/{peerId}", readRoles, s.getPeer)
 	handle("GET "+apiPrefix+"/peers/{peerId}/app-config", readRoles, s.getPeerAppConfig)
@@ -294,6 +295,21 @@ func (s *Server) getPeers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// getPeerLists answers every peer, by who keeps its config current.
+func (s *Server) getPeerLists(w http.ResponseWriter, r *http.Request) {
+	edge, err := s.opts.Registry.PrivateEdge(r.Context())
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	peers, err := s.opts.Registry.List(r.Context(), nil, nil, nil, nil)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, peerListsOf(peers, edge))
+}
+
 func (s *Server) getPeer(w http.ResponseWriter, r *http.Request) {
 	peerID, ok := parsePathUUID(w, r, "peerId")
 	if !ok {
@@ -379,35 +395,26 @@ func (s *Server) revokePeer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getPeerConfig(w http.ResponseWriter, r *http.Request) {
-	peerID, ok := parsePathUUID(w, r, "peerId")
-	if !ok {
-		return
+	render := domain.RenderPeerConfig
+	if raw := strings.TrimSpace(r.URL.Query().Get("app")); raw != "" {
+		app, err := strconv.ParseBool(raw)
+		if err != nil {
+			s.writeError(w, domain.BadRequest("app is true or false"))
+			return
+		}
+		if app {
+			render = domain.RenderPeerAppConfig
+		}
 	}
-	peer, err := s.opts.Registry.Get(r.Context(), peerID)
-	if err != nil {
-		s.writeError(w, err)
-		return
-	}
-	edge, err := s.requireEdge(r)
-	if err != nil {
-		s.writeError(w, err)
-		return
-	}
-	cfg, err := domain.RenderPeerConfig(peer, edge)
-	if err != nil {
-		s.writeError(w, err)
-		return
-	}
-	if err := s.opts.Registry.ServedConfig(r.Context(), peer.ID, edge); err != nil {
-		s.writeError(w, err)
-		return
-	}
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_, _ = io.WriteString(w, cfg)
+	s.writePeerConfig(w, r, render)
 }
 
+// getPeerAppConfig is getPeerConfig with app=true.
 func (s *Server) getPeerAppConfig(w http.ResponseWriter, r *http.Request) {
+	s.writePeerConfig(w, r, domain.RenderPeerAppConfig)
+}
+
+func (s *Server) writePeerConfig(w http.ResponseWriter, r *http.Request, render func(domain.Peer, domain.PrivateEdge) (string, error)) {
 	peerID, ok := parsePathUUID(w, r, "peerId")
 	if !ok {
 		return
@@ -422,7 +429,7 @@ func (s *Server) getPeerAppConfig(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, err)
 		return
 	}
-	cfg, err := domain.RenderPeerAppConfig(peer, edge)
+	cfg, err := render(peer, edge)
 	if err != nil {
 		s.writeError(w, err)
 		return

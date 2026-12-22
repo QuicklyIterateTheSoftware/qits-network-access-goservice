@@ -12,7 +12,7 @@ Unified Go implementation of `qits-network-access` (qits-4248), carrying the HTT
 - `migrations/` — `V0001__network_access.sql` and Flyway/eventstream cutover handoff (`migrations.go`).
 - `internal/store/` — `sqlc` generated `pgx/v5` queries (`sqlc generate && sqlc vet`).
 - `internal/domain/` — tunnel allocation, validation, WireGuard config rendering, long-poll hub, peer registry, private edges, events.
-- `internal/api/` — HTTP handlers for all 20 OpenAPI operations, wire DTOs, role/service-client checks.
+- `internal/api/` — HTTP handlers for all OpenAPI operations, wire DTOs, role/service-client checks.
 - `internal/bus/` — durable `TargetDeleted` and `UserDeleted` eventstream listeners.
 - `internal/system/`, `internal/idp/`, `internal/certificate/`, `internal/ingress/` — platform integrations.
 - `internal/contracts/` — `TestOpenAPI` (also the CLI commands: `x-qits-action`, `docs/actions.lock.json`), `TestRoles`, `TestGoldenMasters`, `TestConsumerPacts`, `TestOwnPacts`, `TestEveryCallHasAPact`, `TestEntityDiagram`, `TestEntityExposure`.

@@ -151,6 +151,66 @@ components:
           type: string
         configCurrent:
           type: boolean
+    PeerListsDto:
+      type: object
+      required: [platform, cli, manual, peers]
+      properties:
+        platform:
+          description: "The peers whose config the platform keeps current: joined nodes"
+          type: array
+          items:
+            $ref: "#/components/schemas/PeerDto"
+        cli:
+          description: "The peers whose config a qits client keeps current: the CLI or the app on that machine"
+          type: array
+          items:
+            $ref: "#/components/schemas/PeerDto"
+        manual:
+          description: The peers whose config a person downloaded
+          type: array
+          items:
+            $ref: "#/components/schemas/PeerDto"
+        peers:
+          description: "The peers of the three lists in one, in that order"
+          type: array
+          items:
+            $ref: "#/components/schemas/PeerRowDto"
+    PeerRowDto:
+      type: object
+      properties:
+        id:
+          $ref: "#/components/schemas/UUID"
+        kind:
+          type: string
+        management:
+          type: string
+        name:
+          type: string
+        publicKey:
+          type: string
+        tunnelIp:
+          type: string
+        ownerUserId:
+          type: string
+        targetId:
+          $ref: "#/components/schemas/UUID"
+        status:
+          type: string
+        createdAt:
+          $ref: "#/components/schemas/Instant"
+        createdBy:
+          type: string
+        revokedAt:
+          $ref: "#/components/schemas/Instant"
+        revokedBy:
+          type: string
+        revokeReason:
+          type: string
+        configCurrent:
+          type: boolean
+        config:
+          description: "Whether the config is current, and who acts when it is not; null for a peer that is not active"
+          type: [string, "null"]
     PrivateEdgeDto:
       type: object
       properties:
@@ -520,6 +580,44 @@ paths:
         - qits:system
         - qits:target-runner-registration
         - qits:target-runner
+  /network-access/api/peer-lists:
+    get:
+      summary: "Every peer, by who keeps its config current"
+      operationId: getPeerLists
+      x-qits-action:
+        version: 1
+        command: network-access peers
+        summary: "Lists the network's peers you may see, by who keeps each one's config current: PLATFORM (joined nodes), CLIENT (the qits CLI on that machine or the qits app) and MANUAL (a config a person downloaded)."
+        notes:
+        - Only a peer managed by hand asks a person to download its config again.
+        - "-o json prints them in three lists, platform, cli and manual, and once more in one, peers."
+        examples:
+        - qits network-access peers
+        - qits network-access peers -o json
+        output:
+          rows: peers
+          columns: [id, name, management, tunnelIp, ownerUserId, status, config]
+      responses:
+        "200":
+          description: "The three lists, each newest first, and all of them in one"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PeerListsDto"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      tags:
+      - Peers Resource
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:desk
+        - qits:agent
+        - qits:system
   /network-access/api/peers:
     get:
       summary: "The peers, newest first"
@@ -705,14 +803,31 @@ paths:
         - qits:system
   /network-access/api/peers/{peerId}/config:
     get:
-      summary: "The peer's wg-quick config, with a literal <PRIVATE_KEY> placeholder"
+      summary: "The peer's WireGuard config, with a literal <PRIVATE_KEY> placeholder"
       operationId: getPeerConfig
+      x-qits-action:
+        version: 1
+        command: network-access config
+        summary: "Prints a device peer's WireGuard config, for a device that joins without the companion. Put the device's own private key where it says <PRIVATE_KEY>: the service never holds it."
+        examples:
+        - "qits network-access config --peer 3f0c... > qits.conf"
+        - "qits network-access config --peer 3f0c... --app"
+        args:
+          peerId: { option: --peer, completes: network-access peers }
+          app: {}
       parameters:
       - name: peerId
+        description: "The device peer: its id."
         in: path
         required: true
         schema:
           $ref: "#/components/schemas/UUID"
+      - name: app
+        description: "The form for the WireGuard apps: plain DNS, no wg-quick hooks."
+        in: query
+        schema:
+          type: boolean
+          default: false
       responses:
         "200":
           description: The config
@@ -720,6 +835,8 @@ paths:
             text/plain:
               schema:
                 type: string
+        "400":
+          description: app is neither true nor false
         "404":
           description: No such peer
         "409":

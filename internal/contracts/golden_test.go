@@ -21,6 +21,7 @@ var allOperations = []string{
 	"joinNode",
 	"getNodeTunnelAnswer",
 	"getPeers",
+	"getPeerLists",
 	"createPeer",
 	"getPeer",
 	"getPeerAppConfig",

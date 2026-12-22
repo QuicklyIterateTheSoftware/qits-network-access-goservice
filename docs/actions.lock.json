@@ -1,6 +1,23 @@
 {
   "version": 1,
   "commands": {
+    "network-access config": {
+      "args": [
+        {
+          "names": [
+            "--app"
+          ],
+          "type": "boolean"
+        },
+        {
+          "names": [
+            "--peer"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
     "network-access delete-edge": {
       "args": [
         {
@@ -13,6 +30,7 @@
       ]
     },
     "network-access edge": {},
-    "network-access nodes": {}
+    "network-access nodes": {},
+    "network-access peers": {}
   }
 }

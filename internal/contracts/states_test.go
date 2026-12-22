@@ -10,6 +10,7 @@ import (
 const (
 	stateAnAnnouncedPrivateEdge         = "an announced private edge"
 	stateADevicePeer                    = "a device peer behind an announced private edge"
+	stateADeviceWithAnApp               = "a device with a WireGuard app behind an announced private edge"
 	stateAJoinedNode                    = "a joined node"
 	stateATargetToJoin                  = "a target to join behind an announced private edge"
 	stateADevicePeerBehindGateway       = "a device peer behind a gateway that routes the overlay"
@@ -84,6 +85,12 @@ func (s *states) handlers() map[string]func() stateResult {
 			s.env.Clear(s.t)
 			s.env.SeedEdge(s.t)
 			s.env.SeedDevice(s.t, devicePeerID, "laptop", testkit.Key(3), "100.96.0.10", operatorSubject)
+			return stateResult{params: map[string]any{"peerId": devicePeerID}}
+		},
+		stateADeviceWithAnApp: func() stateResult {
+			s.env.Clear(s.t)
+			s.env.SeedEdge(s.t)
+			s.env.SeedDevice(s.t, devicePeerID, "phone", testkit.Key(3), "100.96.0.10", operatorSubject)
 			return stateResult{params: map[string]any{"peerId": devicePeerID}}
 		},
 		stateAJoinedNode: func() stateResult {
