@@ -168,42 +168,42 @@ func (s *Server) enrollPeer(w http.ResponseWriter, r *http.Request) {
 	}
 	owner, err := domain.ValidateOwner(req.OwnerUserID)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	if _, err := domain.ValidateName(req.Name); err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	if _, err := domain.ValidatePublicKey(req.PublicKey); err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	mgmt, err := parseDeviceManagement(req.Management)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	edge, err := s.opts.Registry.PrivateEdge(r.Context())
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	if edge == nil {
-		s.writeError(w, &domain.Error{Kind: domain.KindUnavailable, Code: domain.CodeNoEdge, Message: errNoEdge})
+		s.writeError(w, r, &domain.Error{Kind: domain.KindUnavailable, Code: domain.CodeNoEdge, Message: errNoEdge})
 		return
 	}
 	peer, err := s.opts.Registry.RegisterDevice(r.Context(), req.Name, req.PublicKey, mgmt, owner, caller, true)
 	if err != nil {
 		if de, ok := domain.AsError(err); ok && de.Kind == domain.KindConflict {
-			s.writeError(w, de.WithCode(domain.CodeTaken))
+			s.writeError(w, r, de.WithCode(domain.CodeTaken))
 			return
 		}
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	if err := s.opts.Registry.ServedConfig(r.Context(), peer.ID, *edge); err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, TunnelDto{
@@ -228,12 +228,12 @@ func (s *Server) handOverPeer(w http.ResponseWriter, r *http.Request) {
 	}
 	peer, err := s.opts.Registry.HandOver(r.Context(), peerID, req.OwnerUserID, caller)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	edge, err := s.opts.Registry.PrivateEdge(r.Context())
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, peerDtoOf(peer, edge))
@@ -244,7 +244,7 @@ func (s *Server) requireOnboarding(w http.ResponseWriter, r *http.Request) (stri
 	caller := subjectOf(claims)
 	if !isOwnServiceClient(claims, s.opts.Environment, s.opts.OnboardingApplication) {
 		s.opts.Log.Warn("caller may not enroll peers", "caller", caller)
-		s.writeError(w, domain.Forbidden(errOnlyOnboarding))
+		s.writeError(w, r, domain.Forbidden(errOnlyOnboarding))
 		return "", false
 	}
 	return caller, true
@@ -256,17 +256,17 @@ func (s *Server) getPeers(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	kind, err := parseKindFilter(q.Get("kind"))
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	mgmt, err := parseManagementFilter(q.Get("management"))
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	status, err := parseStatusFilter(q.Get("status"))
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	var owner *string
@@ -280,12 +280,12 @@ func (s *Server) getPeers(w http.ResponseWriter, r *http.Request) {
 	}
 	edge, err := s.opts.Registry.PrivateEdge(r.Context())
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	peers, err := s.opts.Registry.List(r.Context(), kind, mgmt, status, owner)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	out := make([]PeerDto, len(peers))
@@ -299,12 +299,12 @@ func (s *Server) getPeers(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getPeerLists(w http.ResponseWriter, r *http.Request) {
 	edge, err := s.opts.Registry.PrivateEdge(r.Context())
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	peers, err := s.opts.Registry.List(r.Context(), nil, nil, nil, nil)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, peerListsOf(peers, edge))
@@ -317,12 +317,12 @@ func (s *Server) getPeer(w http.ResponseWriter, r *http.Request) {
 	}
 	peer, err := s.opts.Registry.Get(r.Context(), peerID)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	edge, err := s.opts.Registry.PrivateEdge(r.Context())
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, peerDtoOf(peer, edge))
@@ -337,7 +337,7 @@ func (s *Server) createPeer(w http.ResponseWriter, r *http.Request) {
 	if req.Management != nil && strings.TrimSpace(*req.Management) != "" {
 		parsed, err := parseManagementValue(*req.Management)
 		if err != nil {
-			s.writeError(w, err)
+			s.writeError(w, r, err)
 			return
 		}
 		mgmt = parsed
@@ -345,12 +345,12 @@ func (s *Server) createPeer(w http.ResponseWriter, r *http.Request) {
 	caller := subjectOf(auth.ClaimsFrom(r.Context()))
 	peer, err := s.opts.Registry.RegisterDevice(r.Context(), req.Name, req.PublicKey, mgmt, caller, caller, false)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	edge, err := s.opts.Registry.PrivateEdge(r.Context())
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, peerDtoOf(peer, edge))
@@ -364,12 +364,12 @@ func (s *Server) claimPeer(w http.ResponseWriter, r *http.Request) {
 	caller := subjectOf(auth.ClaimsFrom(r.Context()))
 	peer, err := s.opts.Registry.Claim(r.Context(), peerID, caller)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	edge, err := s.opts.Registry.PrivateEdge(r.Context())
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, peerDtoOf(peer, edge))
@@ -383,12 +383,12 @@ func (s *Server) revokePeer(w http.ResponseWriter, r *http.Request) {
 	caller := subjectOf(auth.ClaimsFrom(r.Context()))
 	peer, err := s.opts.Registry.Revoke(r.Context(), peerID, caller, domain.ReasonRevoked)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	edge, err := s.opts.Registry.PrivateEdge(r.Context())
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, peerDtoOf(peer, edge))
@@ -399,7 +399,7 @@ func (s *Server) getPeerConfig(w http.ResponseWriter, r *http.Request) {
 	if raw := strings.TrimSpace(r.URL.Query().Get("app")); raw != "" {
 		app, err := strconv.ParseBool(raw)
 		if err != nil {
-			s.writeError(w, domain.BadRequest("app is true or false"))
+			s.writeError(w, r, domain.BadRequest("app is true or false"))
 			return
 		}
 		if app {
@@ -421,21 +421,21 @@ func (s *Server) writePeerConfig(w http.ResponseWriter, r *http.Request, render 
 	}
 	peer, err := s.opts.Registry.Get(r.Context(), peerID)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	edge, err := s.requireEdge(r)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	cfg, err := render(peer, edge)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	if err := s.opts.Registry.ServedConfig(r.Context(), peer.ID, edge); err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -450,16 +450,16 @@ func (s *Server) getPeerTunnel(w http.ResponseWriter, r *http.Request) {
 	}
 	peer, err := s.opts.Registry.Get(r.Context(), peerID)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	edge, err := s.requireEdge(r)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	if err := s.opts.Registry.ServedConfig(r.Context(), peer.ID, edge); err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, TunnelDto{
@@ -474,19 +474,19 @@ func (s *Server) getPeerTunnel(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getNodes(w http.ResponseWriter, r *http.Request) {
 	edge, err := s.opts.Registry.PrivateEdge(r.Context())
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	nodes, err := s.opts.Registry.Nodes(r.Context())
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	out := make([]NodeDto, len(nodes))
 	for i, n := range nodes {
 		active, err := s.opts.Registry.ActivePeerOf(r.Context(), n.TargetID)
 		if err != nil {
-			s.writeError(w, err)
+			s.writeError(w, r, err)
 			return
 		}
 		out[i] = nodeDtoOf(n, active, edge)
@@ -501,17 +501,17 @@ func (s *Server) getNode(w http.ResponseWriter, r *http.Request) {
 	}
 	node, err := s.opts.Registry.Node(r.Context(), targetID)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	active, err := s.opts.Registry.ActivePeerOf(r.Context(), targetID)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	edge, err := s.opts.Registry.PrivateEdge(r.Context())
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, nodeDtoOf(node, active, edge))
@@ -531,12 +531,12 @@ func (s *Server) joinNode(w http.ResponseWriter, r *http.Request) {
 	name := req.Name
 	if !hasAnyRole(claims, writeRoles) {
 		if s.opts.Registrations == nil {
-			s.writeError(w, domain.Unavailable("qits-system cannot be asked; retry the join"))
+			s.writeError(w, r, domain.Unavailable("qits-system cannot be asked; retry the join"))
 			return
 		}
 		targetName, err := s.opts.Registrations.TargetName(r.Context(), targetID, caller)
 		if err != nil {
-			s.writeError(w, err)
+			s.writeError(w, r, err)
 			return
 		}
 		if domain.IsName(targetName) {
@@ -547,16 +547,16 @@ func (s *Server) joinNode(w http.ResponseWriter, r *http.Request) {
 	}
 	edge, err := s.requireEdge(r)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	peer, err := s.opts.Registry.JoinNode(r.Context(), targetID, name, req.PublicKey, caller)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	if err := s.opts.Registry.ServedConfig(r.Context(), peer.ID, edge); err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, TunnelDto{
@@ -575,39 +575,39 @@ func (s *Server) getNodeTunnelAnswer(w http.ResponseWriter, r *http.Request) {
 	if !hasAnyRole(claims, readRoles) {
 		if claims != nil && claims.HasRole(RoleTargetRunnerRegistration) {
 			if s.opts.Registrations == nil {
-				s.writeError(w, domain.Unavailable("qits-system cannot be asked; retry the join"))
+				s.writeError(w, r, domain.Unavailable("qits-system cannot be asked; retry the join"))
 				return
 			}
 			if _, err := s.opts.Registrations.TargetName(r.Context(), targetID, subjectOf(claims)); err != nil {
-				s.writeError(w, err)
+				s.writeError(w, r, err)
 				return
 			}
 		} else if !isRunnerOf(claims, targetID) {
 			s.opts.Log.Warn("caller may not read node tunnel answer", "caller", subjectOf(claims), "targetId", targetID)
-			s.writeError(w, domain.Forbidden(errRunnerRefused))
+			s.writeError(w, r, domain.Forbidden(errRunnerRefused))
 			return
 		}
 	}
 	if _, err := s.opts.Registry.Node(r.Context(), targetID); err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	peer, err := s.opts.Registry.ActivePeerOf(r.Context(), targetID)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	if peer == nil {
-		s.writeError(w, domain.NotFound("node "+targetID+" has no active peer"))
+		s.writeError(w, r, domain.NotFound("node "+targetID+" has no active peer"))
 		return
 	}
 	edge, err := s.requireEdge(r)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	if err := s.opts.Registry.ServedConfig(r.Context(), peer.ID, edge); err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, TunnelDto{
@@ -621,12 +621,12 @@ func (s *Server) getNodeTunnel(w http.ResponseWriter, r *http.Request) {
 	path := s.opts.NodeTunnelPath
 	info, err := os.Stat(path)
 	if err != nil || info.IsDir() {
-		s.writeError(w, domain.NotFound("this image carries no qits-node-tunnel"))
+		s.writeError(w, r, domain.NotFound("this image carries no qits-node-tunnel"))
 		return
 	}
 	digest, err := s.nodeTunnelDigest(path)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	etag := `"` + digest + `"`
@@ -638,7 +638,7 @@ func (s *Server) getNodeTunnel(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	defer f.Close()
@@ -698,11 +698,11 @@ func ifNoneMatchMatches(header, digest string) bool {
 func (s *Server) getPrivateEdge(w http.ResponseWriter, r *http.Request) {
 	edge, err := s.opts.Registry.PrivateEdge(r.Context())
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	if edge == nil {
-		s.writeError(w, domain.NotFound(errNoEdge))
+		s.writeError(w, r, domain.NotFound(errNoEdge))
 		return
 	}
 	writeJSON(w, http.StatusOK, privateEdgeDtoOf(*edge))
@@ -714,7 +714,7 @@ func (s *Server) reportPrivateEdge(w http.ResponseWriter, r *http.Request) {
 	caller := subjectOf(claims)
 	if !isOwnServiceClient(claims, s.opts.Environment, application) {
 		s.opts.Log.Warn("caller may not report private edge", "caller", caller, "application", application)
-		s.writeError(w, domain.Forbidden("only the application's own service client reports it"))
+		s.writeError(w, r, domain.Forbidden("only the application's own service client reports it"))
 		return
 	}
 	var report PrivateEdgeReport
@@ -736,7 +736,7 @@ func (s *Server) reportPrivateEdge(w http.ResponseWriter, r *http.Request) {
 		ReportedAt:    report.ReportedAt,
 	})
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -747,11 +747,11 @@ func (s *Server) deletePrivateEdge(w http.ResponseWriter, r *http.Request) {
 	caller := subjectOf(auth.ClaimsFrom(r.Context()))
 	deleted, err := s.opts.Edges.Remove(r.Context(), application)
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	if !deleted {
-		s.writeError(w, domain.NotFound("no private edge "+application))
+		s.writeError(w, r, domain.NotFound("no private edge "+application))
 		return
 	}
 	s.opts.Log.Info("deleted private edge", "caller", caller, "application", application)
@@ -761,13 +761,13 @@ func (s *Server) deletePrivateEdge(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getEdgePeers(w http.ResponseWriter, r *http.Request) {
 	application := r.PathValue("application")
 	if !domain.IsName(application) {
-		s.writeError(w, domain.BadRequest("the application is not a DNS label"))
+		s.writeError(w, r, domain.BadRequest("the application is not a DNS label"))
 		return
 	}
 	after := r.URL.Query().Get("after")
 	waitDur, err := ParseWait(r.URL.Query().Get("wait"))
 	if err != nil {
-		s.writeError(w, err)
+		s.writeError(w, r, err)
 		return
 	}
 	deadline := time.Now().Add(waitDur)
@@ -778,7 +778,7 @@ func (s *Server) getEdgePeers(w http.ResponseWriter, r *http.Request) {
 		}
 		set, err := s.opts.Registry.ActiveSet(r.Context())
 		if err != nil {
-			s.writeError(w, err)
+			s.writeError(w, r, err)
 			return
 		}
 		left := time.Until(deadline)
@@ -961,7 +961,7 @@ func parseStatusFilter(raw string) (*domain.PeerStatus, error) {
 	}
 }
 
-func (s *Server) writeError(w http.ResponseWriter, err error) {
+func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 	if de, ok := domain.AsError(err); ok {
 		status := http.StatusInternalServerError
 		switch de.Kind {
@@ -983,7 +983,11 @@ func (s *Server) writeError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusNotFound, ErrorBody{Message: err.Error()})
 		return
 	}
-	s.opts.Log.Error("internal error", "error", err)
+	level := slog.LevelError
+	if httpx.CallerGone(r, err) {
+		level = slog.LevelDebug // the caller left; nothing is wrong here (qits-4800)
+	}
+	s.opts.Log.Log(r.Context(), level, "internal error", "error", err)
 	writeJSON(w, http.StatusInternalServerError, ErrorBody{Message: "internal server error"})
 }
 

@@ -97,7 +97,7 @@ func TestAuthAndHelpersEdgeCases(t *testing.T) {
 		{errors.New("db down"), http.StatusInternalServerError},
 	} {
 		w := httptest.NewRecorder()
-		s.writeError(w, tc.err)
+		s.writeError(w, httptest.NewRequest(http.MethodGet, "/", nil), tc.err)
 		if w.Code != tc.want {
 			t.Fatalf("writeError(%v) = %d, want %d", tc.err, w.Code, tc.want)
 		}
