@@ -13,15 +13,12 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"qits.wohlben.eu/qits-integrations-golib/pgtest"
 	"qits.wohlben.eu/qits-integrations-golib/tlscert"
@@ -62,40 +59,6 @@ func writeSelfSignedCert(t *testing.T) (string, string) {
 		t.Fatalf("write key: %v", err)
 	}
 	return certPath, keyPath
-}
-
-func makeDatabases(t *testing.T, dsn string) (string, string) {
-	t.Helper()
-	ctx := context.Background()
-	admin, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("open admin: %v", err)
-	}
-	suffix := time.Now().Format("150405000000")
-	appDB := "main_app_" + suffix
-	esDB := "main_es_" + suffix
-	if _, err := admin.Exec(ctx, "create database "+appDB); err != nil {
-		t.Fatalf("create app db: %v", err)
-	}
-	if _, err := admin.Exec(ctx, "create database "+esDB); err != nil {
-		t.Fatalf("create es db: %v", err)
-	}
-	t.Cleanup(func() {
-		_, _ = admin.Exec(context.Background(), "drop database if exists "+appDB+" with (force)")
-		_, _ = admin.Exec(context.Background(), "drop database if exists "+esDB+" with (force)")
-		admin.Close()
-	})
-	return withDatabase(t, dsn, appDB), withDatabase(t, dsn, esDB)
-}
-
-func withDatabase(t *testing.T, dsn, name string) string {
-	t.Helper()
-	u, err := url.Parse(dsn)
-	if err != nil {
-		t.Fatalf("parse dsn: %v", err)
-	}
-	u.Path = "/" + name
-	return u.String()
 }
 
 // bound ends a broken run only: a start or a stop that works needs a small
@@ -215,8 +178,7 @@ func TestRunStartupErrors(t *testing.T) {
 }
 
 func TestRunStartsAndShutsDownWithTLS(t *testing.T) {
-	dsn := pgtest.DSN(t)
-	appDSN, esDSN := makeDatabases(t, dsn)
+	appDSN, esDSN := pgtest.Database(t, nil), pgtest.Database(t, nil)
 	certPath, keyPath := writeSelfSignedCert(t)
 
 	eventsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
