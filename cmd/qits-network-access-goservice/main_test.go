@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -97,10 +98,80 @@ func withDatabase(t *testing.T, dsn, name string) string {
 	return u.String()
 }
 
+// bound ends a broken run only: a start or a stop that works needs a small
+// part of it, also on a busy node.
+const bound = time.Minute
+
+// startRun starts run and waits until it listens, however long the start
+// takes. It answers the plain address and a stop, which cancels run and
+// expects a clean end.
+func startRun(t *testing.T) (net.Addr, func()) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	up := make(chan net.Addr, 1)
+	done := make(chan error, 1)
+	go func() { done <- run(ctx, func(plain, _ net.Addr) { up <- plain }) }()
+	stop := func() {
+		t.Helper()
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("run after cancel = %v, want nil", err)
+			}
+		case <-time.After(bound):
+			t.Fatal("run did not stop")
+		}
+	}
+	select {
+	case plain := <-up:
+		return plain, stop
+	case err := <-done:
+		t.Fatalf("run stopped before it listened: %v", err)
+	case <-time.After(bound):
+		t.Fatal("run never listened")
+	}
+	return nil, nil
+}
+
+// refusesToStart expects run to fail with an error that names want.
+func refusesToStart(t *testing.T, want string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), bound)
+	defer cancel()
+	err := run(ctx, func(net.Addr, net.Addr) {
+		t.Errorf("run listened, want an error naming %q", want)
+		cancel()
+	})
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("run = %v, want an error naming %q", err, want)
+	}
+}
+
+// logged is a log output that sends each line on.
+type logged chan string
+
+func (l logged) Write(p []byte) (int, error) {
+	l <- string(p)
+	return len(p), nil
+}
+
 func TestIgnoreHangups(t *testing.T) {
-	stop := ignoreHangups(slog.Default())
-	_ = syscall.Kill(syscall.Getpid(), syscall.SIGHUP)
-	time.Sleep(20 * time.Millisecond)
+	lines := make(logged, 1)
+	stop := ignoreHangups(slog.New(slog.NewTextHandler(lines, nil)))
+	if err := syscall.Kill(syscall.Getpid(), syscall.SIGHUP); err != nil {
+		t.Fatal(err)
+	}
+	// Stopped before the signal came, it would end the test binary.
+	select {
+	case line := <-lines:
+		if !strings.Contains(line, "ignored a SIGHUP") {
+			t.Fatalf("logged %q", line)
+		}
+	case <-time.After(bound):
+		t.Fatal("the SIGHUP was never logged")
+	}
 	stop()
 }
 
@@ -110,16 +181,12 @@ func TestRunStartupErrors(t *testing.T) {
 	t.Setenv("QITS_NETWORK_ACCESS_SYSTEM_URL", "")
 	t.Setenv("QITS_NETWORK_ACCESS_IDP_URL", "")
 	t.Setenv("QITS_NETWORK_ACCESS_COMPANION_IMAGE", "")
-	if err := run(context.Background()); err == nil {
-		t.Fatal("expected config error")
-	}
+	refusesToStart(t, "QITS_DOMAIN")
 
 	// Bad tunnel CIDR -> error.
 	t.Setenv("QITS_DOMAIN", "example.test")
 	t.Setenv("QITS_NETWORK_ACCESS_TUNNEL_CIDR", "not-a-cidr")
-	if err := run(context.Background()); err == nil {
-		t.Fatal("expected tunnel CIDR error")
-	}
+	refusesToStart(t, "not-a-cidr")
 
 	// Bad cert file -> error.
 	t.Setenv("QITS_NETWORK_ACCESS_TUNNEL_CIDR", "100.96.0.0/24")
@@ -129,9 +196,7 @@ func TestRunStartupErrors(t *testing.T) {
 	t.Setenv("QITS_RESOURCE_IDP_ISSUER", "http://127.0.0.1:1")
 	t.Setenv("QITS_RESOURCE_IDP_CLIENT_ID", "dev-qits-network-access-goservice")
 	t.Setenv("QITS_RESOURCE_IDP_CLIENT_SECRET", "secret")
-	if err := run(context.Background()); err == nil {
-		t.Fatal("expected bad cert error")
-	}
+	refusesToStart(t, "/nonexistent/tls")
 
 	// Missing DB env -> error.
 	t.Setenv("QITS_INGRESS_TLS_ENABLED", "false")
@@ -140,9 +205,7 @@ func TestRunStartupErrors(t *testing.T) {
 	t.Setenv("QITS_RESOURCE_DB_URL", "")
 	t.Setenv("QITS_OTEL_EXPORTER_OTLP_ENDPOINT", "")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
-	if err := run(context.Background()); err == nil {
-		t.Fatal("expected missing DB error")
-	}
+	refusesToStart(t, "QITS_RESOURCE_DB_URL")
 
 	// start() returns 1 on config error.
 	t.Setenv("QITS_DOMAIN", "")
@@ -181,12 +244,17 @@ func TestRunStartsAndShutsDownWithTLS(t *testing.T) {
 	t.Setenv("QITS_RESOURCE_IDP_CLIENT_ID", "dev-qits-network-access-goservice")
 	t.Setenv("QITS_RESOURCE_IDP_CLIENT_SECRET", "test-secret")
 
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-	defer cancel()
-
-	if err := run(ctx); err != nil {
-		t.Fatalf("run with TLS failed: %v", err)
+	plain, stop := startRun(t)
+	client := &http.Client{Timeout: bound}
+	res, err := client.Get("http://" + plain.String() + "/network-access/q/health/live")
+	if err != nil {
+		t.Fatal(err)
 	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("live = %d, want 200", res.StatusCode)
+	}
+	stop()
 
 	// Bound HTTP port -> plain listen error.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -195,21 +263,15 @@ func TestRunStartsAndShutsDownWithTLS(t *testing.T) {
 	}
 	defer ln.Close()
 	t.Setenv("QITS_HTTP_ADDR", ln.Addr().String())
-	if err := run(context.Background()); err == nil {
-		t.Fatal("expected plain port conflict error")
-	}
+	refusesToStart(t, "address already in use")
 
 	// Bound TLS port -> TLS listen error.
 	t.Setenv("QITS_HTTP_ADDR", "127.0.0.1:0")
 	t.Setenv("QITS_TLS_ADDR", ln.Addr().String())
-	if err := run(context.Background()); err == nil {
-		t.Fatal("expected TLS port conflict error")
-	}
+	refusesToStart(t, "address already in use")
 
 	// Bad eventstream DB URL -> eventstream config error.
 	t.Setenv("QITS_TLS_ADDR", "127.0.0.1:0")
 	t.Setenv("QITS_RESOURCE_EVENTSTREAM_URL", "not-a-valid-dsn")
-	if err := run(context.Background()); err == nil {
-		t.Fatal("expected eventstream DB error")
-	}
+	refusesToStart(t, "the database URL does not start with")
 }

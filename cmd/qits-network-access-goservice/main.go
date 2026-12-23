@@ -43,7 +43,7 @@ func main() { os.Exit(start()) }
 func start() int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	stopHangups := ignoreHangups(slog.Default())
-	err := run(ctx)
+	err := run(ctx, nil)
 	stopHangups()
 	stop()
 	if err != nil {
@@ -70,7 +70,9 @@ func ignoreHangups(log *slog.Logger) func() {
 	}
 }
 
-func run(ctx context.Context) error {
+// run serves until ctx ends. listening, when not nil, gets the bound addresses
+// once the service listens; secure is nil without TLS.
+func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	cfg, err := config.Load(version)
 	if err != nil {
 		return err
@@ -237,5 +239,8 @@ func run(ctx context.Context) error {
 		"gate", certHolder != nil && cfg.Ingress.Gate,
 		"version", cfg.Version,
 	)
+	if listening != nil {
+		listening(plain.Addr(), secure)
+	}
 	return tlsserve.Serve(ctx, handler, tlsOpts)
 }
