@@ -193,7 +193,7 @@ func TestAHostOutsideTheZoneIsDialledDirectlyByNameAndNeverAskedOfTheTunnel(t *t
 
 func TestALookalikeOfTheZoneIsOutsideIt(t *testing.T) {
 	for host, want := range map[string]bool{
-		"wohlben.eu": true, "a.b.WOHLBEN.eu.": true, "notwohlben.eu": false, "wohlben.eu.evil.com": false, "": false,
+		"wohlben.eu": true, "a.b.WOHLBEN.eu.": true, "nodes.wohlben.eu": true, "notwohlben.eu": false, "wohlben.eu.evil.com": false, "": false,
 	} {
 		if got := InZone(host, "wohlben.eu"); got != want {
 			t.Errorf("InZone(%q) = %v, want %v", host, got, want)
@@ -339,7 +339,7 @@ func TestProxyPacServesFindProxyForURLForTheZone(t *testing.T) {
 		t.Fatalf("Cache-Control %q", cc)
 	}
 	want := `function FindProxyForURL(url, host) {
-  if (dnsDomainIs(host, ".qits.wohlben.eu") || host == "qits.wohlben.eu")
+  if (dnsDomainIs(host, ".qits.wohlben.eu") || host == "qits.wohlben.eu" || host == "nodes.wohlben.eu")
     return "PROXY 127.0.0.1:47813; DIRECT";
   return "DIRECT";
 }

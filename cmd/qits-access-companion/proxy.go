@@ -247,11 +247,13 @@ func closeWrite(c net.Conn) {
 	c.Close()
 }
 
-// pacTemplate is the PAC body's shape: every in-zone name goes through the companion, by its
-// advertised address; anything else goes direct. The browser evaluates this as JavaScript, so the
-// zone has to be checked clean of quotes and parens before it is formatted in — see pacZone.
+// pacTemplate is the PAC body's shape: the platform's names, qits.<zone> and every name under it, and
+// exactly nodes.<zone> (qits-5015) go through the companion, by its advertised address; anything else
+// goes direct. The names under nodes.<zone> are the nodes themselves: no app of the platform. The
+// browser evaluates this as JavaScript, so the zone has to be checked clean of quotes and parens
+// before it is formatted in — see pacZone.
 const pacTemplate = `function FindProxyForURL(url, host) {
-  if (dnsDomainIs(host, ".qits.%[1]s") || host == "qits.%[1]s")
+  if (dnsDomainIs(host, ".qits.%[1]s") || host == "qits.%[1]s" || host == "nodes.%[1]s")
     return "PROXY %[2]s; DIRECT";
   return "DIRECT";
 }
@@ -273,8 +275,8 @@ func pacZone(zone string) (string, bool) {
 	return zone, true
 }
 
-// pac answers GET and HEAD /proxy.pac: a browser's proxy auto-config, sending every host in the
-// companion's zone through it (by Advertise, the host-side address) and everything else direct.
+// pac answers GET and HEAD /proxy.pac: a browser's proxy auto-config, sending the platform's
+// hosts through the companion (by Advertise, the host-side address) and everything else direct.
 // It names no private host, so it leaks nothing beyond the zone itself.
 func (p *Proxy) pac(w http.ResponseWriter, r *http.Request) {
 	zone, ok := pacZone(p.Zone)
