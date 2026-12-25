@@ -11,11 +11,11 @@ require (
 	golang.org/x/net v0.60.0
 	golang.org/x/sys v0.48.0
 	golang.zx2c4.com/wireguard v0.0.0-20250521234502-f333402bd9cb
-	qits.wohlben.eu/qits-certificates-golden-masters v0.20261223.204742
+	qits.wohlben.eu/qits-certificates-golden-masters v0.20261225.61051
 	qits.wohlben.eu/qits-events-golden-masters v0.20261223.61331
 	qits.wohlben.eu/qits-eventstream-golib v0.20261220.202150
-	qits.wohlben.eu/qits-idp-golden-masters v0.20261219.212634
-	qits.wohlben.eu/qits-integrations-golib v0.20261225.40540
+	qits.wohlben.eu/qits-idp-golden-masters v0.20261225.60848
+	qits.wohlben.eu/qits-integrations-golib v0.20261225.55902
 	qits.wohlben.eu/qits-system-golden-masters v0.20261224.214802
 )
 
