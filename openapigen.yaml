@@ -1,0 +1,9 @@
+# The fields that name something by a technical id and have no readable one beside them. openapigen
+# ids counts them as excepted, and refuses one that is no finding any more.
+technicalIds:
+  - field: PeerDto.targetId
+    reason: this service goes with the old network (qits-4989), so no readable name is added any more (qits-4906)
+  - field: PeerRowDto.targetId
+    reason: as PeerDto.targetId
+  - field: NodeDto.targetId
+    reason: as PeerDto.targetId; the readable name stands beside it as name
