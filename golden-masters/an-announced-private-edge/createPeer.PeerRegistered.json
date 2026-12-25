@@ -1,0 +1,9 @@
+{
+  "kind": "DEVICE",
+  "ownerName": "operator",
+  "ownerUserId": "operator",
+  "peerId": "00000000-0000-4000-8000-000000000001",
+  "peerName": "laptop",
+  "publicKey": "AAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc=",
+  "tunnelIp": "100.96.0.10"
+}

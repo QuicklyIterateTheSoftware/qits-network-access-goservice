@@ -2,6 +2,7 @@
   "formatVersion": 1,
   "provider": "qits-network-access",
   "publishesRecorded": true,
+  "payloadsRecorded": true,
   "states": [
     {
       "name": "a device peer behind a gateway that routes the overlay",
@@ -261,6 +262,19 @@
           },
           "publishes": [
             "PeerRevoked"
+          ],
+          "events": [
+            {
+              "name": "PeerRevoked",
+              "file": "a-device-peer-behind-an-announced-private-edge/revokePeer.PeerRevoked.json",
+              "frozen": {
+                "ids": [
+                  "$.peerId"
+                ],
+                "instants": [],
+                "strings": []
+              }
+            }
           ]
         }
       ]
@@ -295,6 +309,20 @@
           },
           "publishes": [
             "PeerRegistered"
+          ],
+          "events": [
+            {
+              "name": "PeerRegistered",
+              "file": "a-device-to-enroll-behind-an-announced-private-edge/enrollPeer.PeerRegistered.json",
+              "frozen": {
+                "ids": [
+                  "$.ownerUserId",
+                  "$.peerId"
+                ],
+                "instants": [],
+                "strings": []
+              }
+            }
           ]
         }
       ]
@@ -444,6 +472,20 @@
           },
           "publishes": [
             "PeerRegistered"
+          ],
+          "events": [
+            {
+              "name": "PeerRegistered",
+              "file": "a-target-to-join-behind-an-announced-private-edge/joinNode.PeerRegistered.json",
+              "frozen": {
+                "ids": [
+                  "$.peerId",
+                  "$.targetId"
+                ],
+                "instants": [],
+                "strings": []
+              }
+            }
           ]
         }
       ]
@@ -479,6 +521,19 @@
           },
           "publishes": [
             "PeerRegistered"
+          ],
+          "events": [
+            {
+              "name": "PeerRegistered",
+              "file": "a-workstation-to-connect-behind-an-announced-private-edge/createPeer.PeerRegistered.json",
+              "frozen": {
+                "ids": [
+                  "$.peerId"
+                ],
+                "instants": [],
+                "strings": []
+              }
+            }
           ]
         }
       ]
@@ -513,6 +568,19 @@
           },
           "publishes": [
             "PeerRegistered"
+          ],
+          "events": [
+            {
+              "name": "PeerRegistered",
+              "file": "an-announced-private-edge/createPeer.PeerRegistered.json",
+              "frozen": {
+                "ids": [
+                  "$.peerId"
+                ],
+                "instants": [],
+                "strings": []
+              }
+            }
           ]
         },
         {

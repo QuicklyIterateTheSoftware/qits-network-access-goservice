@@ -146,6 +146,15 @@ func (b *Bus) Reset() {
 	b.mu.Unlock()
 }
 
+// Take returns the events recorded and forgets them, in one step.
+func (b *Bus) Take() []eventstream.Event {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	events := b.Events
+	b.Events = nil
+	return events
+}
+
 func (b *Bus) Names() []string {
 	b.mu.Lock()
 	defer b.mu.Unlock()

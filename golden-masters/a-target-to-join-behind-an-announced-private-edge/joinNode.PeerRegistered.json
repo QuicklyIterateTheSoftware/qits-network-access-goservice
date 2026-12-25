@@ -1,0 +1,9 @@
+{
+  "kind": "NODE",
+  "peerId": "00000000-0000-4000-8000-000000000002",
+  "peerName": "node-b",
+  "publicKey": "AAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc=",
+  "targetId": "00000000-0000-4000-8000-000000000001",
+  "targetName": "node-b",
+  "tunnelIp": "100.96.0.10"
+}

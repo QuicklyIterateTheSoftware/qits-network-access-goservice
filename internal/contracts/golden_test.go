@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
+	"qits.wohlben.eu/qits-network-access-goservice/internal/testkit"
 )
 
 var allOperations = []string{
@@ -86,13 +87,14 @@ func goldenAdapter(t *testing.T, target string) string {
 	return srv.URL
 }
 
-func TestGoldenMasters(t *testing.T) {
-	env, s := start(t)
+// golden is how the recorded states and operations are replayed, for the
+// recording and for the verification of a consumer's pact of an event.
+func golden(t *testing.T, env *testkit.Env, s *states) contracts.GoldenOptions {
 	adapterURL := goldenAdapter(t, env.URL)
 	h := s.handlers()
 	var currentCaller string
 
-	contracts.CheckGoldenMasters(t, contracts.GoldenOptions{
+	return contracts.GoldenOptions{
 		Operations: allOperations,
 		State: func(t *testing.T, state string) contracts.GoldenState {
 			fn, ok := h[state]
@@ -122,10 +124,17 @@ func TestGoldenMasters(t *testing.T) {
 			}
 			r.Header.Set("Authorization", s.bearerForApp(caller))
 		},
-		Published: func() []string {
-			names := env.Bus.Names()
-			env.Bus.Reset()
-			return names
+		PublishedEvents: func() []contracts.PublishedEvent {
+			var out []contracts.PublishedEvent
+			for _, e := range env.Bus.Take() {
+				out = append(out, contracts.PublishedEvent{Name: e.Name, Payload: e.Payload})
+			}
+			return out
 		},
-	})
+	}
+}
+
+func TestGoldenMasters(t *testing.T) {
+	env, s := start(t)
+	contracts.CheckGoldenMasters(t, golden(t, env, s))
 }

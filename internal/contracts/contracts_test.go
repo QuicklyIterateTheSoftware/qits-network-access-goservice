@@ -65,6 +65,7 @@ func TestConsumerPacts(t *testing.T) {
 		}
 	}
 	contracts.Verify(t, contracts.Options{
+		Golden: golden(t, env, s),
 		Request: provider.VerifyRequest{
 			ProviderBaseURL: env.URL,
 			StateHandlers:   handlers,
