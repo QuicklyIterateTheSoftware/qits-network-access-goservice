@@ -142,7 +142,7 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 		},
 	)
 
-	return []contracts.ConsumerPact{
+	return contracts.Merge(t,
 		contracts.IdpPact(t, idpgoldenmasters.FS, contracts.IdpCalls{
 			Discover:        auth.PactDiscover,
 			JWKS:            auth.PactJWKS,
@@ -178,7 +178,10 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 		}),
 		idpSubjects,
 		sysReg,
-	}
+		targetDeletedPact(t),
+		userDeletedPact(t),
+		certificateEventsPact(t),
+	)
 }
 
 func TestOwnPacts(t *testing.T) {

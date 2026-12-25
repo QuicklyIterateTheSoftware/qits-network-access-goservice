@@ -6,6 +6,63 @@
     {
       "comments": {
         "references": {
+          "qits-event": {
+            "app": "qits-idp-service",
+            "event": "UserDeleted",
+            "listener": "network-access-user-deleted",
+            "operationId": "deleteUser"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "userId": "00000000-0000-4000-8000-000000000002",
+          "username": "contract-00000000-0000-4000-8000-000000000002"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "UserDeleted published by deleteUser to network-access-user-deleted",
+      "matchingRules": {
+        "body": {
+          "$.userId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.username": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "an admin signed in to the CLI",
+          "params": {
+            "authorization": "Bearer 0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001",
+            "userId": "00000000-0000-4000-8000-000000000001",
+            "username": "contract-00000000-0000-4000-8000-000000000002"
+          }
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
           "qits-call": {
             "app": "qits-idp-service",
             "operationId": "listUserSubjects"
