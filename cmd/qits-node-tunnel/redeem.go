@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 
+	"qits.wohlben.eu/qits-integrations-golib/downloadkey"
 	"qits.wohlben.eu/qits-network-access-goservice/internal/client/tunnel"
 )
 
@@ -17,10 +18,27 @@ import (
 // passes it only this way: argv is world-readable in /proc, so --token is for a person typing.
 const onboardingTokenEnv = "QITS_ONBOARDING_TOKEN"
 
+// onboardingKeyEnv names the download key the install script sets when the token carries none.
+const onboardingKeyEnv = "QITS_ONBOARDING_KEY"
+
+// keyHeader carries the download key on every request to the public host (qits-5197).
+const keyHeader = "Qits-Key"
+
+// tokenKey is the download key inside a new-shape token qits_onb_<k>_<key>~<secret> (<k> is one
+// character); ok is false for an old-shape token.
+func tokenKey(token string) (string, bool) {
+	const lead = len("qits_onb_") + len("k_")
+	if len(token) <= lead {
+		return "", false
+	}
+	return downloadkey.FromToken(token, token[:lead])
+}
+
 type redeemRequest struct {
 	Token     string `json:"token"`
 	PublicKey string `json:"publicKey"`
 	Name      string `json:"name"`
+	key       string // the download key; a header, never in the body
 }
 
 // redeem buys a tunnel with an onboarding token (qits-onboarding's public POST <base>/redeem, no
@@ -62,7 +80,18 @@ func (j *joiner) redeem(args []string, env func(string) string) int {
 	if code != exitJoined {
 		return code
 	}
-	answer, code := j.postRedeem(endpoint, redeemRequest{Token: token, PublicKey: public, Name: *name})
+	key, ok := tokenKey(token)
+	if !ok {
+		// An old-shape token carries none; the install script may hand the key over on its own.
+		if envKey := strings.TrimSpace(env(onboardingKeyEnv)); envKey != "" {
+			if _, err := downloadkey.Parse(envKey); err != nil {
+				fmt.Fprintf(j.stderr, "%s is not a download key\n", onboardingKeyEnv)
+				return exitUsage
+			}
+			key = envKey
+		}
+	}
+	answer, code := j.postRedeem(endpoint, redeemRequest{Token: token, PublicKey: public, Name: *name, key: key})
 	if code != exitJoined {
 		return code
 	}
@@ -92,6 +121,9 @@ func (j *joiner) postRedeem(endpoint string, body redeemRequest) (tunnel.Tunnel,
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
+	if body.key != "" {
+		req.Header.Set(keyHeader, body.key)
+	}
 	resp, err := j.client.Do(req)
 	if err != nil {
 		fmt.Fprintln(j.stderr, "qits-onboarding cannot be reached:", redact(err, body.Token))

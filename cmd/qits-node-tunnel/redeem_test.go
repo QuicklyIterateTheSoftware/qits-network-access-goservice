@@ -1,13 +1,16 @@
 package main
 
 import (
+	"crypto/ed25519"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"qits.wohlben.eu/qits-integrations-golib/downloadkey"
 	"qits.wohlben.eu/qits-network-access-goservice/internal/client/keys"
 	"qits.wohlben.eu/qits-network-access-goservice/internal/client/tunnel"
 )
@@ -148,5 +151,58 @@ func TestRedeemNoSystemdIsExitFourBeforeAnythingIsRedeemed(t *testing.T) {
 	}
 	if h.request != nil {
 		t.Fatal("redeemed on a host that cannot keep the tunnel up")
+	}
+}
+
+// downloadKey is a well-formed (135-character) download key from a throwaway issuer.
+var downloadKey = func() string {
+	_, priv, _ := ed25519.GenerateKey(nil)
+	return downloadkey.Issue(priv, downloadkey.NewID(), time.Now().Add(time.Hour))
+}()
+
+func redeemWith(t *testing.T, token string, env map[string]string) *harness {
+	t.Helper()
+	h, base := newHarness(t, createdWithExtras)
+	code := h.j.redeem([]string{"--url", base, "--token", token}, func(n string) string { return env[n] })
+	if code != exitJoined {
+		t.Fatalf("exit %d: %s", code, h.stderr.String())
+	}
+	if out := h.stdout.String() + h.stderr.String(); strings.Contains(out, downloadKey) || strings.Contains(out, token) {
+		t.Fatal("the key or token was printed")
+	}
+	return h
+}
+
+func TestRedeemSendsTheKeyFromANewShapeToken(t *testing.T) {
+	h := redeemWith(t, "qits_onb_t_"+downloadKey+"~secretsecretsecret", nil)
+	if got := h.request.Header.Get("Qits-Key"); got != downloadKey {
+		t.Fatalf("Qits-Key %q, want the token's key", got)
+	}
+}
+
+func TestRedeemSendsNoKeyForAnOldShapeToken(t *testing.T) {
+	h := redeemWith(t, onboardingToken, nil)
+	if _, present := h.request.Header["Qits-Key"]; present {
+		t.Fatal("Qits-Key sent for an old-shape token")
+	}
+}
+
+func TestRedeemFallsBackToTheKeyEnvironment(t *testing.T) {
+	h := redeemWith(t, onboardingToken, map[string]string{onboardingKeyEnv: downloadKey})
+	if got := h.request.Header.Get("Qits-Key"); got != downloadKey {
+		t.Fatalf("Qits-Key %q, want the environment's key", got)
+	}
+}
+
+func TestRedeemRefusesAMalformedKeyEnvironment(t *testing.T) {
+	h, base := newHarness(t, createdWithExtras)
+	code := h.j.redeem([]string{"--url", base, "--token", onboardingToken}, func(n string) string {
+		if n == onboardingKeyEnv {
+			return "qk1.short"
+		}
+		return ""
+	})
+	if code != exitUsage || h.request != nil {
+		t.Fatalf("exit %d, request %v", code, h.request)
 	}
 }
