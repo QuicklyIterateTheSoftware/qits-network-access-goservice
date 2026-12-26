@@ -13,6 +13,14 @@ const (
 	EventPeerRevoked    = "PeerRevoked"
 )
 
+// eventKeep is how long qits-events keeps each event published here. The publisher decides: the
+// events consumers rebuild their state from are for good, and every other one is kept at least
+// 8 days, as waits read 7 days back (qits-5391).
+var eventKeep = map[string]eventstream.Keep{
+	EventPeerRegistered: eventstream.KeepDays(30),
+	EventPeerRevoked:    eventstream.KeepDays(30),
+}
+
 // PeerRegisteredPayload is the wire payload of PeerRegistered.
 // Note: field is peerName (never name) matching the platform contract.
 type PeerRegisteredPayload struct {

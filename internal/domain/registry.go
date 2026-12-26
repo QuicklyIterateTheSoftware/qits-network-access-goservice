@@ -70,6 +70,12 @@ func (r *PeerRegistry) publish(ctx context.Context, e eventstream.Event) {
 	if r.Bus == nil {
 		return
 	}
+	keep, ok := eventKeep[e.Name]
+	if !ok {
+		r.log().Error("network-access event not published: no Keep declared for it", "event", e.Name)
+		return
+	}
+	e.Keep = keep
 	if _, err := r.Bus.Publish(ctx, e); err != nil {
 		r.log().Error("failed to publish network-access event", "event", e.Name, "error", err)
 	}
